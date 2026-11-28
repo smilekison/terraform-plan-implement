@@ -44,6 +44,8 @@ export function TopologyEditorPage(){
   })));
   setEdges(topology.links.map(link=>({id:link.id,source:link.source,target:link.target,label:link.protocol,animated:true,style:{stroke:"#80e0c1",strokeWidth:1.6},labelStyle:{fill:"#aab8ca",fontSize:10}})));
   setEditorReady(true);
+ // Hydrate once from validated local storage; subsequent model writes originate from the editor graph.
+ // eslint-disable-next-line react-hooks/exhaustive-deps
  },[topologyHydrated,setNodes,setEdges]);
  useEffect(()=>{
   if(!editorReady)return;
