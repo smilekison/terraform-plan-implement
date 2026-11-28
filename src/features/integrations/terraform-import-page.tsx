@@ -7,6 +7,8 @@ import {importTerraformPlanJson,type TerraformPlanImportResult} from "@core/impo
 import {useTopologyModel} from "@/features/topology/model/use-topology-model";
 
 export function TerraformImportPage(){
+ const [,setTopology]=useTopologyModel();
+ const [importNotice,setImportNotice]=useState("");
  const [result,setResult]=useState<TerraformPlanImportResult|null>(null);
  const [error,setError]=useState("");
  const [filename,setFilename]=useState("");
