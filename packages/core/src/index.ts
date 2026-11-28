@@ -8,3 +8,4 @@ export * from "./scenarios/runner";
 export * from "./schemas/scenario.schema";
 export * from "./network/policies";
 export * from "./schemas/policies.schema";
+export * from "./network/subnet-planner";
