@@ -4,7 +4,7 @@ import Link from "next/link";
 import {ArrowLeft,FileJson,UploadCloud,ShieldCheck,Plus,CheckCircle2} from "lucide-react";
 import {PageHeader} from "@/components/ui/page-header";
 import {importTerraformPlanJson,type TerraformPlanImportResult} from "@core/importers/terraform-plan-json";
-import {useTopologyModel} from "@/features/topology";
+import {useTopologyModel} from "@/features/topology/model";
 
 export function TerraformImportPage(){
  const [,setTopology]=useTopologyModel();
