@@ -1,0 +1,1 @@
+import Link from "next/link";import {PageHeader} from "@/components/ui/page-header";export default function NotFound(){return <div className="page"><PageHeader eyebrow="404 / not found" title="This page is off the map." description="The route may have moved or does not exist in this workspace." action={<Link className="btn btn-primary" href="/">Return to overview</Link>}/></div>}
