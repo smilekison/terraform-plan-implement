@@ -1,0 +1,64 @@
+"use client";
+import { useCallback, useMemo, useState } from "react";
+import {
+  ReactFlow, Background, Controls, MiniMap, addEdge, useEdgesState, useNodesState,
+  type Connection, type Edge, type Node
+} from "@xyflow/react";
+import "@xyflow/react/dist/style.css";
+import { Database, Globe, Network, Plus, Router, Server, Shield, Workflow } from "lucide-react";
+import { PageHeader } from "@/components/ui/page-header";
+import { demoTopology } from "@core/fixtures/demo-topology";
+import { validateTopology } from "@core/topology/validate";
+import type { InfrastructureResource, ResourceKind, Topology } from "@core/domain";
+
+type ResourceNodeData = { label: string; kind: ResourceKind; status: string; region: string };
+const palette: {kind:ResourceKind;label:string;icon:typeof Network}[] = [
+  {kind:"internet",label:"Internet",icon:Globe},{kind:"gateway",label:"Gateway",icon:Router},
+  {kind:"load-balancer",label:"Load balancer",icon:Workflow},{kind:"compute",label:"Compute",icon:Server},
+  {kind:"database",label:"Database",icon:Database},{kind:"firewall",label:"Firewall",icon:Shield},
+  {kind:"subnet",label:"Subnet",icon:Network}
+];
+const initialNodes:Node<ResourceNodeData>[] = demoTopology.resources.map((r,i)=>({
+  id:r.id, position:{x:r.x*1.05,y:r.y*0.85}, data:{label:r.name,kind:r.kind,status:r.status,region:r.region},
+  style:{background:"#142234",border:"1px solid #38506a",borderRadius:10,color:"#e9eef7",padding:12,minWidth:145,fontSize:12}
+}));
+const initialEdges:Edge[] = demoTopology.links.map(l=>({id:l.id,source:l.source,target:l.target,label:l.protocol,animated:true,style:{stroke:"#80e0c1",strokeWidth:1.6},labelStyle:{fill:"#aab8ca",fontSize:10}}));
+
+export function TopologyEditorPage(){
+ const [nodes,setNodes,onNodesChange]=useNodesState(initialNodes);
+ const [edges,setEdges,onEdgesChange]=useEdgesState(initialEdges);
+ const [selected,setSelected]=useState<string|null>(null);
+ const [notice,setNotice]=useState("");
+ const onConnect=useCallback((connection:Connection)=>setEdges(current=>addEdge({...connection,animated:true,style:{stroke:"#80e0c1",strokeWidth:1.6}},current)),[setEdges]);
+ const model=useMemo<Topology>(()=>({...demoTopology,resources:nodes.map((n,i)=>({
+   id:n.id,name:n.data.label,kind:n.data.kind,region:n.data.region,status:"healthy",x:n.position.x,y:n.position.y
+ } as InfrastructureResource)),links:edges.map(e=>({id:e.id,source:e.source,target:e.target,protocol:typeof e.label==="string"?e.label:"TCP"}))}),[nodes,edges]);
+ const issues=useMemo(()=>validateTopology(model),[model]);
+ const addResource=(kind:ResourceKind)=>{
+  const id=kind+"-"+(nodes.length+1);
+  const item=palette.find(p=>p.kind===kind)!;
+  setNodes(current=>[...current,{id,position:{x:180+(current.length%4)*55,y:90+(current.length%3)*90},data:{label:item.label+" "+(current.length+1),kind,status:"healthy",region:"eu-west-1"},style:{background:"#142234",border:"1px solid #38506a",borderRadius:10,color:"#e9eef7",padding:12,minWidth:145,fontSize:12}}]);
+  setNotice(item.label+" added to the canvas. Connect it to another resource to extend the model.");
+ };
+ const selectedNode=nodes.find(n=>n.id===selected);
+ return <div className="page">
+  <PageHeader eyebrow="Engineering / visual designer" title="Topology Editor" description="Build an infrastructure graph by adding resources and connecting their network paths." action={<button className="btn btn-primary" onClick={()=>setNotice("Model validated: "+issues.filter(i=>i.severity==="error").length+" errors and "+issues.filter(i=>i.severity==="warning").length+" warnings.")}>Validate model</button>}/>
+  {notice&&<div className="card" style={{marginBottom:12,color:"#9af0d4",fontSize:11}}>{notice}</div>}
+  <div className="two-col" style={{gridTemplateColumns:"minmax(0,1fr) 270px"}}>
+   <section className="card" style={{padding:8}}>
+    <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",padding:"7px 8px 13px"}}><div><div className="card-title">Production VPC model</div><div className="card-sub">Drag nodes · connect handles · select a resource</div></div><span className="tag">Editable graph</span></div>
+    <div style={{height:590,borderRadius:9,overflow:"hidden",border:"1px solid #253447"}}>
+     <ReactFlow nodes={nodes} edges={edges} onNodesChange={onNodesChange} onEdgesChange={onEdgesChange} onConnect={onConnect} onNodeClick={(_,node)=>setSelected(node.id)} fitView minZoom={0.25} maxZoom={1.8}>
+      <Background color="#26374a" gap={22}/><MiniMap nodeColor="#80e0c1" maskColor="#080b1288"/><Controls/>
+     </ReactFlow>
+    </div>
+   </section>
+   <aside className="card">
+    <div className="card-title">Resource palette</div><div className="card-sub">Add infrastructure building blocks</div>
+    <div className="mini-list" style={{marginTop:16}}>{palette.map(item=>{const Icon=item.icon;return <button key={item.kind} onClick={()=>addResource(item.kind)} className="btn" style={{width:"100%",justifyContent:"flex-start"}}><Icon size={14}/>{item.label}<Plus size={13} style={{marginLeft:"auto"}}/></button>})}</div>
+    <div style={{borderTop:"1px solid #263345",marginTop:19,paddingTop:16}}><div className="card-title">Selection</div>{selectedNode?<><div className="mini-main" style={{marginTop:10}}>{selectedNode.data.label}</div><div className="mini-meta">{selectedNode.data.kind} · {selectedNode.data.region}</div><button className="btn" style={{marginTop:12}} onClick={()=>{setNodes(current=>current.filter(n=>n.id!==selectedNode.id));setEdges(current=>current.filter(e=>e.source!==selectedNode.id&&e.target!==selectedNode.id));setSelected(null)}}>Remove resource</button></>:<div className="card-sub" style={{marginTop:8}}>Select a node to inspect it.</div>}</div>
+    <div style={{borderTop:"1px solid #263345",marginTop:19,paddingTop:16}}><div className="section-row"><div className="card-title">Model checks</div><span className={issues.some(i=>i.severity==="error")?"status warn":"status"}>{issues.length} findings</span></div>{issues.length===0?<div className="card-sub">No structural issues detected.</div>:issues.slice(0,5).map((issue,i)=><div className="mini-row" key={issue.code+i}><div className="mini-main">{issue.code.replaceAll("_"," ")}</div><span className={issue.severity==="error"?"status warn":"tag"}>{issue.severity}</span></div>)}</div>
+   </aside>
+  </div>
+ </div>;
+}
