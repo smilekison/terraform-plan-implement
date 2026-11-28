@@ -1,0 +1,1 @@
+import {Topology3DPage} from "@/features/topology/topology-3d-page";export default function Page(){return <Topology3DPage/>;}
