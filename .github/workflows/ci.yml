@@ -36,3 +36,19 @@ jobs:
         run: npm run test
       - name: Production build
         run: npm run build
+      - name: Build production Docker image
+        run: docker build --pull -t infrasim:ci .
+      - name: Container smoke test
+        run: |
+          docker run -d --name infrasim-ci -p 3000:3000 infrasim:ci
+          for attempt in $(seq 1 20); do
+            if curl --fail --silent http://127.0.0.1:3000/api/health; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs infrasim-ci
+          exit 1
+      - name: Remove smoke-test container
+        if: always()
+        run: docker rm -f infrasim-ci || true
