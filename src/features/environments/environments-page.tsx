@@ -2,10 +2,11 @@
 import {useState} from "react";
 import {Cloud,Plus,ShieldCheck,Save} from "lucide-react";
 import {PageHeader} from "@/components/ui/page-header";
+import {usePersistentState} from "@/lib/storage/use-persistent-state";
 type Environment={name:string;region:string;source:string;resources:number;status:string};
 const initial:Environment[]=[{name:"Production",region:"eu-west-1",source:"AWS · linked soon",resources:6,status:"Protected"},{name:"Staging",region:"eu-central-1",source:"Virtual environment",resources:12,status:"Healthy"},{name:"Development",region:"eu-west-1",source:"Virtual environment",resources:8,status:"Healthy"}];
 export function EnvironmentsPage(){
- const [items,setItems]=useState(initial);const [creating,setCreating]=useState(false);const [name,setName]=useState("");const [region,setRegion]=useState("eu-west-1");
+ const [items,setItems]=usePersistentState<Environment[]>("infrasim-environments-v1",initial);const [creating,setCreating]=useState(false);const [name,setName]=useState("");const [region,setRegion]=useState("eu-west-1");
  function add(){if(!name.trim())return;setItems(current=>[...current,{name:name.trim(),region,source:"Virtual environment",resources:0,status:"Healthy"}]);setName("");setCreating(false);}
  return <div className="page"><PageHeader eyebrow="Platform / context" title="Environments" description="Separate infrastructure contexts across development, staging, and production." action={<button className="btn btn-primary" onClick={()=>setCreating(v=>!v)}><Plus size={14}/> Add environment</button>}/>
  {creating&&<div className="card" style={{marginBottom:16}}><div className="card-title">New virtual environment</div><div className="two-col" style={{marginTop:14}}><div><label className="field-label">Environment name</label><input className="field" placeholder="e.g. QA" value={name} onChange={e=>setName(e.target.value)}/></div><div><label className="field-label">Region</label><select className="field" value={region} onChange={e=>setRegion(e.target.value)}><option>eu-west-1</option><option>eu-central-1</option><option>us-east-1</option><option>ap-south-1</option></select></div></div><div style={{display:"flex",gap:8,marginTop:14}}><button className="btn btn-primary" disabled={!name.trim()} onClick={add}><Save size={13}/> Create environment</button><button className="btn" onClick={()=>setCreating(false)}>Cancel</button></div></div>}
