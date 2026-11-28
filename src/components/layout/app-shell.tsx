@@ -5,7 +5,7 @@ import { Activity, Boxes, ChartNoAxesCombined, Cloud, Gauge, GitBranch, Layers3,
 import type { ReactNode } from "react";
 const groups = [
  {label:"Workspace",items:[{href:"/",label:"Overview",icon:LayoutDashboard},{href:"/projects",label:"Projects",icon:Boxes},{href:"/simulations",label:"Simulations",icon:Activity},{href:"/infrastructure",label:"Infrastructure",icon:Network}]},
- {label:"Engineering",items:[{href:"/topology",label:"Topology Studio",icon:Workflow},{href:"/scenarios",label:"Models & Scenarios",icon:GitBranch},{href:"/environments",label:"Environments",icon:Cloud},{href:"/insights",label:"Insights & Reports",icon:ChartNoAxesCombined}]},
+ {label:"Engineering",items:[{href:"/topology",label:"Topology Studio",icon:Workflow},{href:"/topology/3d",label:"3D Infrastructure",icon:Boxes},{href:"/scenarios",label:"Models & Scenarios",icon:GitBranch},{href:"/environments",label:"Environments",icon:Cloud},{href:"/insights",label:"Insights & Reports",icon:ChartNoAxesCombined}]},
  {label:"Platform",items:[{href:"/integrations",label:"Integrations",icon:RadioTower},{href:"/security",label:"Security",icon:ShieldCheck},{href:"/settings",label:"Settings",icon:Settings}]}
 ];
 export function AppShell({children}:{children:ReactNode}) {
