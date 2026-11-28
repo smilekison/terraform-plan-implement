@@ -1,0 +1,1 @@
+import {NetworkExplorerPage} from "@/features/topology/network-explorer-page";export default function Page(){return <NetworkExplorerPage/>;}
