@@ -1,6 +1,6 @@
 "use client";
 import {useMemo,useState} from "react";
-import {ArrowRight,Network,Route,ShieldCheck} from "lucide-react";
+import {ArrowRight,ShieldCheck} from "lucide-react";
 import {PageHeader} from "@/components/ui/page-header";
 import {demoTopology} from "@core/fixtures/demo-topology";
 import {checkReachability} from "@core/network/reachability";
