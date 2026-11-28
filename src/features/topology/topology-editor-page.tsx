@@ -32,13 +32,31 @@ export function TopologyEditorPage(){
  const [edges,setEdges,onEdgesChange]=useEdgesState(initialEdges);
  const [selected,setSelected]=useState<string|null>(null);
  const [notice,setNotice]=useState("");
- const [hydrated,setHydrated]=useState(false);
- useEffect(()=>{try{const raw=window.localStorage.getItem("infrasim-topology-editor-v1");if(raw){const saved=JSON.parse(raw) as {nodes?:Node<ResourceNodeData>[];edges?:Edge[]};if(Array.isArray(saved.nodes)&&Array.isArray(saved.edges)){setNodes(saved.nodes);setEdges(saved.edges);}}}catch{window.localStorage.removeItem("infrasim-topology-editor-v1");}finally{setHydrated(true);}},[setNodes,setEdges]);
- useEffect(()=>{if(hydrated)window.localStorage.setItem("infrasim-topology-editor-v1",JSON.stringify({nodes,edges}));},[nodes,edges,hydrated]);
+ const [editorReady,setEditorReady]=useState(false);
+ useEffect(()=>{
+  if(!topologyHydrated)return;
+  setNodes(topology.resources.map(resource=>({
+   id:resource.id,position:{x:resource.x,y:resource.y},
+   data:{label:resource.name,kind:resource.kind,status:resource.status,region:resource.region},
+   style:{background:"#142234",border:"1px solid #38506a",borderRadius:10,color:"#e9eef7",padding:12,minWidth:145,fontSize:12}
+  })));
+  setEdges(topology.links.map(link=>({id:link.id,source:link.source,target:link.target,label:link.protocol,animated:true,style:{stroke:"#80e0c1",strokeWidth:1.6},labelStyle:{fill:"#aab8ca",fontSize:10}})));
+  setEditorReady(true);
+ },[topologyHydrated,setNodes,setEdges]);
+ useEffect(()=>{
+  if(!editorReady)return;
+  setTopology(current=>({...current,
+   resources:nodes.map(node=>{
+    const previous=current.resources.find(resource=>resource.id===node.id);
+    return {...previous,id:node.id,name:node.data.label,kind:node.data.kind,region:node.data.region,status:node.data.status as InfrastructureResource["status"],x:node.position.x,y:node.position.y};
+   }),
+   links:edges.map(edge=>({id:edge.id,source:edge.source,target:edge.target,protocol:typeof edge.label==="string"?edge.label:"TCP"}))
+  }));
+ },[nodes,edges,editorReady,setTopology]);
  const onConnect=useCallback((connection:Connection)=>setEdges(current=>addEdge({...connection,animated:true,style:{stroke:"#80e0c1",strokeWidth:1.6}},current)),[setEdges]);
- const model=useMemo<Topology>(()=>({...demoTopology,resources:nodes.map(n=>({
-   id:n.id,name:n.data.label,kind:n.data.kind,region:n.data.region,status:"healthy",x:n.position.x,y:n.position.y
- } as InfrastructureResource)),links:edges.map(e=>({id:e.id,source:e.source,target:e.target,protocol:typeof e.label==="string"?e.label:"TCP"}))}),[nodes,edges]);
+ const model=useMemo<Topology>(()=>({...topology,resources:nodes.map(n=>({
+   id:n.id,name:n.data.label,kind:n.data.kind,region:n.data.region,status:n.data.status as InfrastructureResource["status"],x:n.position.x,y:n.position.y
+ })),links:edges.map(e=>({id:e.id,source:e.source,target:e.target,protocol:typeof e.label==="string"?e.label:"TCP"}))}),[topology,nodes,edges]);
  const issues=useMemo(()=>validateTopology(model),[model]);
  const addResource=(kind:ResourceKind)=>{
   const id=kind+"-"+(typeof crypto!=="undefined"&&"randomUUID" in crypto?crypto.randomUUID():Date.now().toString(36));
