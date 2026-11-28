@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { Download, Plus, Trash2 } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
-import { estimateInfrastructureCost, type CostLineItem, type CostEstimate } from "@core/cost/cost-model";
+import { estimateInfrastructureCost, type CostLineItem } from "@core/cost/cost-model";
 import { downloadJson } from "@/lib/files/download-json";
 
 const initialItems:CostLineItem[]=[
