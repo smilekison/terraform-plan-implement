@@ -7,6 +7,7 @@ import {
 import "@xyflow/react/dist/style.css";
 import { Database, Globe, Network, Plus, Router, Server, Shield, Workflow } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
+import { downloadJson } from "@/lib/files/download-json";
 import { demoTopology } from "@core/fixtures/demo-topology";
 import { validateTopology } from "@core/topology/validate";
 import type { InfrastructureResource, ResourceKind, Topology } from "@core/domain";
@@ -45,7 +46,7 @@ export function TopologyEditorPage(){
  };
  const selectedNode=nodes.find(n=>n.id===selected);
  return <div className="page">
-  <PageHeader eyebrow="Engineering / visual designer" title="Topology Editor" description="Build an infrastructure graph by adding resources and connecting their network paths." action={<button className="btn btn-primary" onClick={()=>setNotice("Model validated: "+issues.filter(i=>i.severity==="error").length+" errors and "+issues.filter(i=>i.severity==="warning").length+" warnings.")}>Validate model</button>}/>
+  <PageHeader eyebrow="Engineering / visual designer" title="Topology Editor" description="Build an infrastructure graph by adding resources and connecting their network paths." action={<div style={{display:"flex",gap:8}}><button className="btn" onClick={()=>downloadJson(model,"infrasim-topology.json")}>Export JSON</button><button className="btn btn-primary" onClick={()=>setNotice("Model validated: "+issues.filter(i=>i.severity==="error").length+" errors and "+issues.filter(i=>i.severity==="warning").length+" warnings.")}>Validate model</button></div>}/>
   {notice&&<div className="card" style={{marginBottom:12,color:"#9af0d4",fontSize:11}}>{notice}</div>}
   <div className="two-col" style={{gridTemplateColumns:"minmax(0,1fr) 270px"}}>
    <section className="card" style={{padding:8}}>
