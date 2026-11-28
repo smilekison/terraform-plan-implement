@@ -6,3 +6,5 @@
 
 .react-flow{background:#0b121d}.react-flow__controls{border:1px solid #2b3c50;box-shadow:none}.react-flow__controls button{background:#111c29;fill:#dce8f6;border-bottom:1px solid #2b3c50}.react-flow__controls button:hover{background:#203247}.react-flow__minimap{background:#101a27;border:1px solid #2b3c50}.react-flow__attribution{display:none}.react-flow__edge-text{fill:#aab8ca}.react-flow__handle{background:#80e0c1;border:1px solid #0b121d}
 @media(max-width:720px){.sidebar.mobile-open{display:flex;width:252px;box-shadow:18px 0 45px #0009}.mobile-menu{display:grid}.topbar .crumb{font-size:10px}}
+
+.skeleton{border-radius:7px;background:linear-gradient(90deg,#172231 20%,#233247 45%,#172231 70%);background-size:220% 100%;animation:skeleton-shimmer 1.5s ease-in-out infinite}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}@keyframes skeleton-shimmer{to{background-position:-220% 0}}@media(prefers-reduced-motion:reduce){.skeleton{animation:none}}
