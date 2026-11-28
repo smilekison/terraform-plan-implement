@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import {ArrowUpRight,Plus,Search,Activity} from "lucide-react";
+import {ArrowUpRight,Plus,Activity} from "lucide-react";
 import {PageHeader} from "@/components/ui/page-header";
 import {usePersistentState} from "@/lib/storage/use-persistent-state";
 import type {SimulationResult} from "@core/domain";
