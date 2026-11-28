@@ -19,4 +19,22 @@ describe("logical network reachability",()=>{
   it("returns a useful result for unknown resources",()=>{
     expect(checkReachability(demoTopology,"unknown","db").reason).toContain("does not exist");
   });
+
+  it("does not traverse links that reference missing intermediate resources",()=>{
+    const topology={...demoTopology,links:[
+      ...demoTopology.links.filter(link=>link.source!=="internet"),
+      {id:"dangling-a",source:"internet",target:"missing-hop",protocol:"TCP"},
+      {id:"dangling-b",source:"missing-hop",target:"db",protocol:"TCP"}
+    ]};
+    expect(checkReachability(topology,"internet","db").reachable).toBe(false);
+  });
+  it("handles cycles without revisiting resources",()=>{
+    const topology={...demoTopology,links:[...demoTopology.links,{id:"cycle",source:"db",target:"app",protocol:"TCP"}]};
+    const result=checkReachability(topology,"internet","db");
+    expect(result.reachable).toBe(true);
+    expect(new Set(result.path).size).toBe(result.path.length);
+  });
+  it("matches protocol names without case sensitivity",()=>{
+    expect(checkReachability(demoTopology,"app","db","tcp").reachable).toBe(true);
+  });
 });

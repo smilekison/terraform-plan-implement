@@ -20,13 +20,16 @@ export function checkReachability(topology: Topology, sourceId: string, targetId
   }
   const adjacency = new Map<string, InfrastructureLink[]>();
   for (const link of topology.links) {
+    if (!ids.has(link.source) || !ids.has(link.target)) continue;
     if (protocol && link.protocol.toLowerCase() !== protocol.toLowerCase()) continue;
-    adjacency.set(link.source, [...(adjacency.get(link.source) ?? []), link]);
+    const outgoing = adjacency.get(link.source);
+    if (outgoing) outgoing.push(link);
+    else adjacency.set(link.source, [link]);
   }
   const queue: string[] = [sourceId];
   const previous = new Map<string,string|null>([[sourceId,null]]);
-  while (queue.length) {
-    const current = queue.shift()!;
+  for (let queueIndex = 0; queueIndex < queue.length; queueIndex += 1) {
+    const current = queue[queueIndex];
     for (const link of adjacency.get(current) ?? []) {
       if (previous.has(link.target)) continue;
       previous.set(link.target,current);
