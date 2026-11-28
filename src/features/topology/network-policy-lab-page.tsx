@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Download, Save, Trash2 } from "lucide-react";
+import { Download, Save, Trash2, Upload } from "lucide-react";
 import { usePersistentState } from "@/lib/storage/use-persistent-state";
 import { downloadJson } from "@/lib/files/download-json";
 import { ArrowRight, CheckCircle2, CircleAlert, RotateCcw, ShieldCheck, Terminal } from "lucide-react";
@@ -59,12 +59,29 @@ export function NetworkPolicyLabPage(){
   const parsed=NetworkPolicySetSchema.safeParse(candidate);
   if(!parsed.success){setError(parsed.error.issues.slice(0,4).map(issue=>issue.path.join(".")+": "+issue.message).join("\\n"));return;}
   if(!profileName.trim()){setError("Enter a name for this policy profile.");return;}
-  const id=profileName.trim().toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
+  const slug=profileName.trim().toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");\n  const id=slug||"profile-"+Date.now();
   const profile={id,name:profileName.trim(),policies:parsed.data,updatedAt:new Date().toISOString()};
   setProfiles(current=>[...current.filter(item=>item.id!==id),profile]);
   setError("");
  }
  function loadProfile(profile:SavedPolicyProfile){setProfileName(profile.name);setPolicyJson(pretty(profile.policies));setResult(null);setError("");}
+ function exportPolicy(){
+  try{
+   const parsed=NetworkPolicySetSchema.safeParse(JSON.parse(policyJson));
+   if(!parsed.success){setError("Fix policy validation errors before exporting.");return;}
+   downloadJson(parsed.data,"infrasim-network-policy.json");
+   setError("");
+  }catch{setError("Fix invalid JSON before exporting this policy.");}
+ }
+ async function importPolicyFile(file:File|undefined){
+  if(!file)return;
+  if(file.size>1024*1024){setError("Policy JSON files must be 1 MB or smaller.");return;}
+  try{
+   const parsed=NetworkPolicySetSchema.safeParse(JSON.parse(await file.text()));
+   if(!parsed.success){setError(parsed.error.issues.slice(0,4).map(issue=>issue.path.join(".")+": "+issue.message).join("\\n"));return;}
+   setPolicyJson(pretty(parsed.data));setResult(null);setError("");
+  }catch{setError("The selected file is not valid policy JSON.");}
+ }
 
  return <div className="page">
   <PageHeader eyebrow="Engineering / network security" title="Network Policy Lab" description="Trace a new IPv4 connection through route selection, ordered network ACLs and stateful security-group permissions." action={<span className="tag">Deterministic policy engine</span>}/>
@@ -112,7 +129,7 @@ export function NetworkPolicyLabPage(){
     <div><label className="field-label" htmlFor="policy-profile-name">Profile name</label><input id="policy-profile-name" className="field" value={profileName} onChange={event=>setProfileName(event.target.value)} /></div>
     <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
      <button className="btn btn-primary" onClick={saveProfile}><Save size={13}/> Save profile</button>
-     <button className="btn" onClick={()=>downloadJson(JSON.parse(policyJson),"infrasim-network-policy.json")}><Download size={13}/> Export JSON</button>
+     <button className="btn" onClick={exportPolicy}><Download size={13}/> Export JSON</button><label className="btn" style={{display:"inline-flex",alignItems:"center",gap:6,cursor:"pointer"}}><Upload size={13}/> Import JSON<input type="file" accept="application/json,.json" aria-label="Import network policy JSON" style={{display:"none"}} onChange={event=>{void importPolicyFile(event.target.files?.[0]);event.target.value="";}}/></label>
     </div>
    </div>
    {profiles.length>0&&<div className="mini-list" style={{marginBottom:16}}>
