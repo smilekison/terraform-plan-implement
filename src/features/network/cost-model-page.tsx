@@ -61,7 +61,7 @@ export function CostModelPage(){
    {error&&<div role="alert" style={{color:"#f0ad9c",fontSize:11,marginTop:10}}>{error}</div>}
    {!estimate&&<div role="alert" style={{color:"#f0ad9c",fontSize:11,marginTop:10}}>Check the currency and monthly-hours assumptions. Hours must be between 1 and 744.</div>}
   </section>
-  {estimate&&<section className="card" style={{marginTop:15}}><div className="card-title">Monthly spend by category</div><div className="mini-list" style={{marginTop:10}}>{Object.entries(estimate.byCategory).map(([key,value])=><div className="mini-row" key={key}><span className="mini-main">{key}</span><strong>{money(value,currency)}</strong></div>)}</div></section>}
+  {estimate&&<section className="card" style={{marginTop:15}}><div className="card-title">Recurring monthly spend by category</div><div className="mini-list" style={{marginTop:10}}>{Object.entries(estimate.byCategory).map(([key,value])=><div className="mini-row" key={key}><span className="mini-main">{key}</span><strong>{money(value,currency)}</strong></div>)}</div></section>}
   <section className="card" style={{marginTop:15}}><div className="card-title">Important assumptions</div><div className="card-sub" style={{marginTop:7}}>This is a scenario calculator, not a cloud pricing feed. It excludes taxes, discounts, commitments, data transfer tiers, regional price differences and provider-specific billing rules unless you model them as separate line items. One-time costs are included in the first month and first year totals, not recurring totals.</div></section>
  </div>;
 }

@@ -31,7 +31,7 @@ describe("infrastructure cost model",()=>{
   const result=estimateInfrastructureCost({currency:"EUR",items});
   expect(result.byCategory.compute).toBeCloseTo(175.2);
   expect(result.byCategory.database).toBe(40);
-  expect(result.byCategory.services).toBe(250);
+  expect(result.byCategory.services).toBeUndefined();\n  expect(result.oneTimeByCategory.services).toBe(250);
  });
  it("handles an empty model",()=>{
   expect(estimateInfrastructureCost({currency:"USD",items:[]}).firstYearTotal).toBe(0);
