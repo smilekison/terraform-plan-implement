@@ -35,18 +35,22 @@ export function TopologyEditorPage(){
  const [notice,setNotice]=useState("");
  const importInput=useRef<HTMLInputElement>(null);
  const [editorReady,setEditorReady]=useState(false);
+ const hydratedTopologyRef=useRef<string | null>(null);
  useEffect(()=>{
   if(!topologyHydrated)return;
-  setNodes(topology.resources.map(resource=>({
+  const initialTopology = topology;
+  const hydrationKey = initialTopology.id + ":" + initialTopology.updatedAt;
+  if (hydratedTopologyRef.current === hydrationKey) return;
+  hydratedTopologyRef.current = hydrationKey;
+  setNodes(initialTopology.resources.map(resource=>({
    id:resource.id,position:{x:resource.x,y:resource.y},
    data:{label:resource.name,kind:resource.kind,status:resource.status,region:resource.region,cidr:resource.cidr},
    style:{background:"#142234",border:"1px solid #38506a",borderRadius:10,color:"#e9eef7",padding:12,minWidth:145,fontSize:12}
   })));
-  setEdges(topology.links.map(link=>({id:link.id,source:link.source,target:link.target,label:link.protocol,animated:true,style:{stroke:"#80e0c1",strokeWidth:1.6},labelStyle:{fill:"#aab8ca",fontSize:10}})));
+  setEdges(initialTopology.links.map(link=>({id:link.id,source:link.source,target:link.target,label:link.protocol,animated:true,style:{stroke:"#80e0c1",strokeWidth:1.6},labelStyle:{fill:"#aab8ca",fontSize:10}})));
   setEditorReady(true);
  // Hydrate once from validated local storage; subsequent model writes originate from the editor graph.
- // eslint-disable-next-line react-hooks/exhaustive-deps
- },[topologyHydrated,setNodes,setEdges]);
+  },[topologyHydrated,topology,setNodes,setEdges]);
  useEffect(()=>{
   if(!editorReady)return;
   setTopology(current=>({...current,
