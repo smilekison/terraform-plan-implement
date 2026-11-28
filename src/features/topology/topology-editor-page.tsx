@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ReactFlow, Background, Controls, MiniMap, addEdge, useEdgesState, useNodesState,
   type Connection, type Edge, type Node
@@ -29,6 +29,9 @@ export function TopologyEditorPage(){
  const [edges,setEdges,onEdgesChange]=useEdgesState(initialEdges);
  const [selected,setSelected]=useState<string|null>(null);
  const [notice,setNotice]=useState("");
+ const [hydrated,setHydrated]=useState(false);
+ useEffect(()=>{try{const raw=window.localStorage.getItem("infrasim-topology-editor-v1");if(raw){const saved=JSON.parse(raw) as {nodes?:Node<ResourceNodeData>[];edges?:Edge[]};if(Array.isArray(saved.nodes)&&Array.isArray(saved.edges)){setNodes(saved.nodes);setEdges(saved.edges);}}}catch{window.localStorage.removeItem("infrasim-topology-editor-v1");}finally{setHydrated(true);}},[setNodes,setEdges]);
+ useEffect(()=>{if(hydrated)window.localStorage.setItem("infrasim-topology-editor-v1",JSON.stringify({nodes,edges}));},[nodes,edges,hydrated]);
  const onConnect=useCallback((connection:Connection)=>setEdges(current=>addEdge({...connection,animated:true,style:{stroke:"#80e0c1",strokeWidth:1.6}},current)),[setEdges]);
  const model=useMemo<Topology>(()=>({...demoTopology,resources:nodes.map((n,i)=>({
    id:n.id,name:n.data.label,kind:n.data.kind,region:n.data.region,status:"healthy",x:n.position.x,y:n.position.y
