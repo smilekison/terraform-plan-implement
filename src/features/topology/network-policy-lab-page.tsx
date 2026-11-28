@@ -57,9 +57,10 @@ export function NetworkPolicyLabPage(){
   let candidate:unknown;
   try{candidate=JSON.parse(policyJson);}catch{setError("Fix the policy JSON before saving this profile.");return;}
   const parsed=NetworkPolicySetSchema.safeParse(candidate);
-  if(!parsed.success){setError(parsed.error.issues.slice(0,4).map(issue=>issue.path.join(".")+": "+issue.message).join("\\n"));return;}
+  if(!parsed.success){setError(parsed.error.issues.slice(0,4).map(issue=>issue.path.join(".")+": "+issue.message).join("\n"));return;}
   if(!profileName.trim()){setError("Enter a name for this policy profile.");return;}
-  const slug=profileName.trim().toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");\n  const id=slug||"profile-"+Date.now();
+  const slug=profileName.trim().toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
+  const id=slug||"profile-"+Date.now();
   const profile={id,name:profileName.trim(),policies:parsed.data,updatedAt:new Date().toISOString()};
   setProfiles(current=>[...current.filter(item=>item.id!==id),profile]);
   setError("");
@@ -78,7 +79,7 @@ export function NetworkPolicyLabPage(){
   if(file.size>1024*1024){setError("Policy JSON files must be 1 MB or smaller.");return;}
   try{
    const parsed=NetworkPolicySetSchema.safeParse(JSON.parse(await file.text()));
-   if(!parsed.success){setError(parsed.error.issues.slice(0,4).map(issue=>issue.path.join(".")+": "+issue.message).join("\\n"));return;}
+   if(!parsed.success){setError(parsed.error.issues.slice(0,4).map(issue=>issue.path.join(".")+": "+issue.message).join("\n"));return;}
    setPolicyJson(pretty(parsed.data));setResult(null);setError("");
   }catch{setError("The selected file is not valid policy JSON.");}
  }
