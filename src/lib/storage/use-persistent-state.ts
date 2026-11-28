@@ -5,8 +5,8 @@ export function usePersistentState<T>(key:string,initialValue:T,validate?:(value
  const [value,setValue]=useState<T>(initialValue);
  const [hydrated,setHydrated]=useState(false);
  useEffect(()=>{
-  try{const stored=window.localStorage.getItem(key);if(stored!==null)setValue(JSON.parse(stored) as T);}
-  catch{window.localStorage.removeItem(key);}
+  try{const stored=window.localStorage.getItem(key);if(stored!==null){const parsed:unknown=JSON.parse(stored);if(validate&&!validate(parsed))throw new Error("Stored value failed validation.");setValue(parsed as T);}}
+  catch{try{window.localStorage.removeItem(key);}catch{/* Storage can be unavailable in restricted browser contexts. */}}
   finally{setHydrated(true);}
  },[key,validate]);
  useEffect(()=>{
