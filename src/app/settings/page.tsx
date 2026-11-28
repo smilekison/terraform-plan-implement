@@ -1,1 +1,2 @@
-import {SettingsPage} from "@/features/settings/settings-page";export default function Page(){return <SettingsPage/>;}
+import { SettingsPage } from "@/features/settings";
+export default function Page() { return <SettingsPage />; }

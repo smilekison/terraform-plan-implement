@@ -1,1 +1,2 @@
-import {SecurityPage} from "@/features/security/security-page";export default function Page(){return <SecurityPage/>;}
+import { SecurityPage } from "@/features/security";
+export default function Page() { return <SecurityPage />; }

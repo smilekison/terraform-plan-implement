@@ -1,1 +1,2 @@
-import {ScenariosPage} from "@/features/scenarios/scenarios-page";export default function Page(){return <ScenariosPage/>;}
+import { ScenariosPage } from "@/features/scenarios";
+export default function Page() { return <ScenariosPage />; }

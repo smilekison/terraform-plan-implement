@@ -1,1 +1,2 @@
-import { NewSimulationPage } from "@/features/simulations/new-simulation-page"; export default function Page(){return <NewSimulationPage/>;}
+import { NewSimulationPage } from "@/features/simulations";
+export default function Page() { return <NewSimulationPage />; }
