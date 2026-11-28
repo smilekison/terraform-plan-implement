@@ -1,18 +1,17 @@
 "use client";
-import { useState } from "react";
-import { Cloud, Plus, ShieldCheck, Save, Check } from "lucide-react";
-import { PageHeader } from "@/components/ui/page-header";
-import { usePersistentState } from "@/lib/storage/use-persistent-state";
-import { initialEnvironments } from "./environment-data";
-import type { WorkspaceEnvironment } from "@/lib/workspace";
-import { WORKSPACE_KEYS, isEnvironmentList } from "@/lib/workspace";
-export function EnvironmentsPage() {
- const [items,setItems,hydrated] = usePersistentState<WorkspaceEnvironment[]>(WORKSPACE_KEYS.environments,initialEnvironments,isEnvironmentList);
- const [active,setActive] = usePersistentState<string>(WORKSPACE_KEYS.activeContext,"environment-production");
- const [creating,setCreating] = useState(false); const [name,setName] = useState(""); const [region,setRegion] = useState("eu-west-1");
+import {useState} from "react";
+import {Cloud,Plus,ShieldCheck,Save,Check} from "lucide-react";
+import {PageHeader} from "@/components/ui/page-header";
+import {usePersistentState} from "@/lib/storage/use-persistent-state";
+import {initialEnvironments} from "./environment-data";
+import type {WorkspaceEnvironment} from "@/lib/workspace";
+import {WORKSPACE_KEYS,isEnvironmentList} from "@/lib/workspace";
+export function EnvironmentsPage(){
+ const [items,setItems,hydrated]=usePersistentState<WorkspaceEnvironment[]>(WORKSPACE_KEYS.environments,initialEnvironments,isEnvironmentList);
+ const [active,setActive]=usePersistentState<string>(WORKSPACE_KEYS.activeEnvironment,"environment-production");
+ const [creating,setCreating]=useState(false);const [name,setName]=useState("");const [region,setRegion]=useState("eu-west-1");
  function add(){const clean=name.trim();if(!clean)return;const id=`environment-${crypto.randomUUID()}`;setItems(current=>[...current,{id,name:clean,region,kind:"custom",createdAt:new Date().toISOString()}]);setActive(id);setName("");setCreating(false);}
- return <div className="page"><PageHeader eyebrow="Platform / context" title="Environments" description="Choose the active environment for your local infrastructure workspace. Environments separate project models and simulation history without connecting to live cloud accounts." action={<button className="btn btn-primary" onClick={()=>setCreating(v=>!v)}><Plus size={14}/> Add environment</button>}/>
- {!hydrated&&<p className="card-sub">Restoring your local environment workspace…</p>}
+ return <div className="page"><PageHeader eyebrow="Platform / context" title="Environments" description="Choose the active environment for your local infrastructure workspace. Environments separate project models and simulation history without connecting to live cloud accounts." action={<button className="btn btn-primary" onClick={()=>setCreating(v=>!v)}><Plus size={14}/> Add environment</button>}/>{!hydrated&&<p className="card-sub">Restoring your local environment workspace…</p>}
  {creating&&<div className="card" style={{marginBottom:16}}><div className="card-title">New environment</div><div className="two-col" style={{marginTop:14}}><div><label className="field-label" htmlFor="environment-name">Environment name</label><input id="environment-name" className="field" placeholder="e.g. QA" value={name} onChange={e=>setName(e.target.value)} maxLength={60}/></div><div><label className="field-label" htmlFor="environment-region">Region</label><select id="environment-region" className="field" value={region} onChange={e=>setRegion(e.target.value)}><option>eu-west-1</option><option>eu-central-1</option><option>us-east-1</option><option>ap-south-1</option><option>ap-southeast-1</option></select></div></div><div style={{display:"flex",gap:8,marginTop:14}}><button className="btn btn-primary" disabled={!name.trim()} onClick={add}><Save size={13}/> Create environment</button><button className="btn" onClick={()=>setCreating(false)}>Cancel</button></div></div>}
  <div className="three-col">{items.map(env=><article className="card" key={env.id} style={{borderColor:active===env.id?"#80e0c1":undefined}}><div className="section-row"><Cloud size={19} color="#80e0c1"/>{active===env.id?<span className="status"><Check size={11} style={{verticalAlign:"middle"}}/> Active</span>:<span className="tag">{env.kind}</span>}</div><div className="card-title" style={{marginTop:13}}>{env.name}</div><div className="card-sub">{env.region} · Local virtual environment</div><div className="card-sub" style={{marginTop:8}}>No live cloud connection</div><button className={active===env.id?"btn":"btn btn-primary"} style={{marginTop:15}} disabled={active===env.id} onClick={()=>setActive(env.id)}>{active===env.id?"Currently selected":"Set active environment"}</button></article>)}</div>
  <div className="card" style={{marginTop:16}}><div className="card-title">Environment isolation</div><div className="card-sub">The active environment is saved in this browser workspace. This version does not fetch cloud resources or use stored credentials.</div><div className="mini-row" style={{marginTop:18}}><span style={{fontSize:11,display:"flex",gap:8}}><ShieldCheck size={15} color="#80e0c1"/>Live observation and provider credentials are disabled</span><span className="status">Local mode</span></div></div></div>;

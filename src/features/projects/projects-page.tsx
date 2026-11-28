@@ -14,11 +14,12 @@ import {WORKSPACE_KEYS,isProjectList} from "@/lib/workspace";
 export function ProjectsPage(){
  const [projects,setProjects,hydrated,persisted]=usePersistentState<Project[]>(WORKSPACE_KEYS.projects,initialProjects,isProjectList);
  const [,setContexts]=usePersistentState<WorkspaceContext[]>(WORKSPACE_KEYS.contexts,[]);
- const [active,setActive]=usePersistentState<string>("infrasim-active-context-v1","");
+ const [active,setActive]=usePersistentState<string>(WORKSPACE_KEYS.activeProject,"");
+ const [,setActiveEnvironment]=usePersistentState<string>(WORKSPACE_KEYS.activeEnvironment,"environment-production");
  const [creating,setCreating]=useState(false);const [query,setQuery]=useState("");const [environment,setEnvironment]=useState<ProjectEnvironment|"All">("All");
  const filtered=useMemo(()=>filterProjects(projects,{query,environment}),[projects,query,environment]);
  function createProject(project:Project){setProjects(current=>[project,...current]);setCreating(false);}
- function openProject(project:Project){const environmentId=project.environment==="Production"?"environment-production":project.environment==="Staging"?"environment-staging":"environment-development";const context:WorkspaceContext={projectId:project.id,environmentId,topologyId:"topology-default"};setContexts(current=>[context,...current.filter(x=>x.projectId!==project.id)]);setActive(project.id);window.localStorage.setItem(WORKSPACE_KEYS.activeContext,environmentId);}
+ function openProject(project:Project){const environmentId=project.environment==="Production"?"environment-production":project.environment==="Staging"?"environment-staging":"environment-development";const context:WorkspaceContext={projectId:project.id,environmentId,topologyId:"topology-default"};setContexts(current=>[context,...current.filter(x=>x.projectId!==project.id)]);setActive(project.id);setActiveEnvironment(environmentId);}
  return <div className="page"><PageHeader eyebrow="Workspace / portfolio" title="Projects" description="Organise infrastructure models, environments, scenarios, and simulation history by project." action={<button className="btn btn-primary" onClick={()=>setCreating(v=>!v)}><Plus size={14}/> Create project</button>}/>
  {!persisted&&hydrated?<p role="status" className="card-sub" style={{marginBottom:12}}>Browser storage is unavailable. Changes remain in memory for this session.</p>:null}
  {creating?<ProjectForm onCreate={createProject} onCancel={()=>setCreating(false)}/>:null}

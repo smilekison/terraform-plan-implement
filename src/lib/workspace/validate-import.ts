@@ -1,16 +1,21 @@
-import { TopologySchema } from "@core/schemas/topology.schema";
-import type { WorkspaceSnapshot } from "./types";
-import type { Project } from "@/features/projects/types";
+import {TopologySchema} from "@core/schemas/topology.schema";
+import type {Scenario} from "@core/domain";
+import type {Project} from "@/features/projects/types";
+import type {WorkspaceSnapshot,WorkspacePreferences} from "./types";
 export type WorkspaceImportResult={success:true;data:WorkspaceSnapshot}|{success:false;errors:string[]};
-export function validateWorkspaceImport(value:unknown):WorkspaceImportResult {
- if(!value||typeof value!=="object")return {success:false,errors:["Workspace file must contain a JSON object."]};
+const isPreferences=(value:unknown):value is WorkspacePreferences=>!!value&&typeof value==="object"&&typeof (value as WorkspacePreferences).workspaceName==="string"&&(value as WorkspacePreferences).theme==="dark"&&["system","reduce","full"].includes((value as WorkspacePreferences).reducedMotion)&&(value as WorkspacePreferences).defaultSimulationMode==="logical";
+const isScenario=(item:unknown):item is Scenario=>!!item&&typeof item==="object"&&typeof (item as Scenario).id==="string"&&typeof (item as Scenario).name==="string"&&typeof (item as Scenario).description==="string"&&["resilience","network","performance","security"].includes((item as Scenario).category)&&typeof (item as Scenario).durationSeconds==="number"&&typeof (item as Scenario).enabled==="boolean";
+export function validateWorkspaceImport(value:unknown):WorkspaceImportResult{
+ if(!value||typeof value!=="object"||Array.isArray(value))return {success:false,errors:["Workspace file must contain a JSON object."]};
  const raw=value as Record<string,unknown>;const errors:string[]=[];
  if(raw.schemaVersion!==1)errors.push("Unsupported workspace schema version.");
- if(!Array.isArray(raw.projects)||!raw.projects.every(item=>!!item&&typeof item.id==="string"&&typeof item.name==="string"))errors.push("Projects section is missing or invalid.");
- if(!Array.isArray(raw.environments)||!raw.environments.every(item=>!!item&&typeof item.id==="string"&&typeof item.name==="string"&&typeof item.region==="string"))errors.push("Environments section is missing or invalid.");
- if(!Array.isArray(raw.contexts)||!raw.contexts.every(item=>!!item&&typeof item.projectId==="string"&&typeof item.environmentId==="string"&&typeof item.topologyId==="string"))errors.push("Project contexts section is missing or invalid.");
- if(!Array.isArray(raw.topologies)||!raw.topologies.every(item=>TopologySchema.safeParse(item).success))errors.push("One or more topology models are invalid.");
- if(!Array.isArray(raw.simulations)||!raw.simulations.every(item=>!!item&&typeof item.id==="string"&&typeof item.topologyId==="string"&&!!item.summary))errors.push("Simulation history section is invalid.");
+ if(!Array.isArray(raw.projects)||!raw.projects.every(item=>!!item&&typeof item==="object"&&typeof item.id==="string"&&typeof item.name==="string"&&["Development","Staging","Production"].includes(item.environment)))errors.push("Projects section is missing or invalid.");
+ if(!Array.isArray(raw.environments)||!raw.environments.every(item=>!!item&&typeof item==="object"&&typeof item.id==="string"&&typeof item.name==="string"&&typeof item.region==="string"&&["production","staging","development","custom"].includes(item.kind)))errors.push("Environments section is missing or invalid.");
+ if(!Array.isArray(raw.contexts)||!raw.contexts.every(item=>!!item&&typeof item==="object"&&typeof item.projectId==="string"&&typeof item.environmentId==="string"&&typeof item.topologyId==="string"))errors.push("Project contexts section is missing or invalid.");
+ if(!Array.isArray(raw.topologies)||raw.topologies.length===0||!raw.topologies.every(item=>TopologySchema.safeParse(item).success))errors.push("One or more topology models are invalid.");
+ if(!Array.isArray(raw.simulations)||!raw.simulations.every(item=>!!item&&typeof item==="object"&&typeof item.id==="string"&&typeof item.topologyId==="string"&&typeof item.startedAt==="string"&&!!item.summary&&typeof item.summary==="object"&&Array.isArray(item.events)&&Array.isArray(item.metrics)))errors.push("Simulation history section is invalid.");
+ if(!Array.isArray(raw.scenarios)||!raw.scenarios.every(isScenario))errors.push("Scenario definitions are missing or invalid.");
+ if(!isPreferences(raw.preferences))errors.push("Workspace preferences are missing or invalid.");
  if(errors.length)return {success:false,errors};
- return {success:true,data:{exportedAt:typeof raw.exportedAt==="string"?raw.exportedAt:new Date(0).toISOString(),schemaVersion:1,projects:raw.projects as Project[],environments:raw.environments as WorkspaceSnapshot["environments"],contexts:raw.contexts as WorkspaceSnapshot["contexts"],topologies:raw.topologies as WorkspaceSnapshot["topologies"],simulations:raw.simulations as WorkspaceSnapshot["simulations"]}};
+ return {success:true,data:{exportedAt:typeof raw.exportedAt==="string"?raw.exportedAt:new Date(0).toISOString(),schemaVersion:1,projects:raw.projects as Project[],environments:raw.environments as WorkspaceSnapshot["environments"],contexts:raw.contexts as WorkspaceSnapshot["contexts"],topologies:raw.topologies as WorkspaceSnapshot["topologies"],simulations:raw.simulations as WorkspaceSnapshot["simulations"],scenarios:raw.scenarios as Scenario[],preferences:raw.preferences as WorkspacePreferences}};
 }
