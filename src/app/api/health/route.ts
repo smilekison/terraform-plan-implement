@@ -1,0 +1,1 @@
+export function GET(){return Response.json({status:"ok",service:"infrasim-web",version:"0.1.0",mode:"standalone",timestamp:new Date().toISOString()});}
