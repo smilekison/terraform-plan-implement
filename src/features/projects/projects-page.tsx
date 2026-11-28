@@ -1,15 +1,28 @@
 "use client";
-import Link from "next/link";
-import {useState} from "react";
-import {usePersistentState} from "@/lib/storage/use-persistent-state";
-import {Boxes,Plus,ArrowUpRight,FolderPlus} from "lucide-react";
-import {PageHeader} from "@/components/ui/page-header";
-type Project={name:string;environment:string;region:string;updated:string;status:string};
-const initialProjects:Project[]=[{name:"Cloud platform production",environment:"Production",region:"eu-west-1",updated:"Updated today",status:"Healthy"},{name:"Customer portal",environment:"Staging",region:"eu-central-1",updated:"Updated yesterday",status:"Healthy"},{name:"Internal data services",environment:"Development",region:"eu-west-1",updated:"Updated 25 Nov",status:"Review"}];
-export function ProjectsPage(){
- const [projects,setProjects]=usePersistentState<Project[]>("infrasim-projects-v1",initialProjects);const [creating,setCreating]=useState(false);const [name,setName]=useState("");const [environment,setEnvironment]=useState("Development");const [region,setRegion]=useState("eu-west-1");
- function createProject(){if(!name.trim())return;setProjects(current=>[{name:name.trim(),environment,region,updated:"Created just now",status:"Healthy"},...current]);setName("");setCreating(false);}
- return <div className="page"><PageHeader eyebrow="Workspace / portfolio" title="Projects" description="Organise infrastructure models, environments, scenarios, and simulation history by project." action={<button className="btn btn-primary" onClick={()=>setCreating(value=>!value)}><Plus size={14}/> Create project</button>}/>
- {creating&&<div className="card" style={{marginBottom:16}}><div className="section-row"><div className="card-title">Create project</div><FolderPlus size={18} color="#80e0c1"/></div><div className="two-col"><div><label className="field-label">Project name</label><input className="field" placeholder="e.g. Payments platform" value={name} onChange={e=>setName(e.target.value)}/></div><div><label className="field-label">Environment</label><select className="field" value={environment} onChange={e=>setEnvironment(e.target.value)}><option>Development</option><option>Staging</option><option>Production</option></select></div></div><div style={{maxWidth:400,marginTop:12}}><label className="field-label">Primary region</label><select className="field" value={region} onChange={e=>setRegion(e.target.value)}><option>eu-west-1</option><option>eu-central-1</option><option>us-east-1</option><option>ap-south-1</option></select></div><div style={{display:"flex",gap:8,marginTop:14}}><button className="btn btn-primary" onClick={createProject} disabled={!name.trim()}>Create project</button><button className="btn" onClick={()=>setCreating(false)}>Cancel</button></div></div>}
- <div className="three-col">{projects.map(project=><div className="card" key={project.name}><div className="section-row"><Boxes color="#80e0c1" size={18}/><span className={`status ${project.status==="Review"?"warn":""}`}>{project.status}</span></div><div className="card-title" style={{marginTop:17}}>{project.name}</div><div className="card-sub">{project.environment} · {project.region}</div><div className="card-sub" style={{marginTop:18}}>{project.updated}</div><Link href="/topology" className="muted" style={{fontSize:10,display:"inline-flex",alignItems:"center",gap:5,marginTop:16}}>Open project <ArrowUpRight size={12}/></Link></div>)}</div><div className="card" style={{marginTop:16}}><div className="card-title">Project governance</div><div className="card-sub">New projects are currently held in page state. Server persistence and multi-user collaboration are part of the next backend milestone.</div></div></div>
+
+import { useState } from "react";
+import { Plus } from "lucide-react";
+import { PageHeader } from "@/components/ui/page-header";
+import { EmptyState } from "@/components/ui/empty-state";
+import { usePersistentState } from "@/lib/storage/use-persistent-state";
+import { initialProjects } from "./project-data";
+import { ProjectForm } from "./project-form";
+import { ProjectCard } from "./project-card";
+import type { Project } from "./types";
+
+export function ProjectsPage() {
+  const [projects, setProjects] = usePersistentState<Project[]>("infrasim-projects-v2", initialProjects);
+  const [creating, setCreating] = useState(false);
+
+  function createProject(project: Project) {
+    setProjects((current) => [project, ...current]);
+    setCreating(false);
+  }
+
+  return <div className="page">
+    <PageHeader eyebrow="Workspace / portfolio" title="Projects" description="Organise infrastructure models, environments, scenarios, and simulation history by project." action={<button className="btn btn-primary" onClick={() => setCreating((value) => !value)}><Plus size={14} /> Create project</button>} />
+    {creating ? <ProjectForm onCreate={createProject} onCancel={() => setCreating(false)} /> : null}
+    {projects.length ? <div className="three-col">{projects.map((project) => <ProjectCard key={project.id} project={project} />)}</div> : <EmptyState title="No projects yet" description="Create a project to organise your infrastructure models and scenarios." action={<button className="btn btn-primary" onClick={() => setCreating(true)}>Create your first project</button>} />}
+    <div className="card" style={{ marginTop: 16 }}><div className="card-title">Project governance</div><div className="card-sub">Projects are persisted in this browser workspace. Server-side persistence, sharing and multi-user collaboration require the backend milestone.</div></div>
+  </div>;
 }
