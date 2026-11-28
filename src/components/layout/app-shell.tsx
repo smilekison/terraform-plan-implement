@@ -6,7 +6,7 @@ import { Activity, Boxes, ChartNoAxesCombined, Cloud, GitBranch, LayoutDashboard
 import type { ReactNode } from "react";
 const groups = [
  {label:"Workspace",items:[{href:"/",label:"Overview",icon:LayoutDashboard},{href:"/projects",label:"Projects",icon:Boxes},{href:"/simulations",label:"Simulations",icon:Activity},{href:"/infrastructure",label:"Infrastructure",icon:Network}]},
- {label:"Engineering",items:[{href:"/topology",label:"Topology Studio",icon:Workflow},{href:"/topology/3d",label:"3D Infrastructure",icon:Boxes},{href:"/network",label:"Network Explorer",icon:Network},{href:"/network/policies",label:"Policy Lab",icon:ShieldCheck},{href:"/scenarios",label:"Models & Scenarios",icon:GitBranch},{href:"/environments",label:"Environments",icon:Cloud},{href:"/insights",label:"Insights & Reports",icon:ChartNoAxesCombined}]},
+ {label:"Engineering",items:[{href:"/topology",label:"Topology Studio",icon:Workflow},{href:"/topology/3d",label:"3D Infrastructure",icon:Boxes},{href:"/network",label:"Network Explorer",icon:Network},{href:"/network/policies",label:"Policy Lab",icon:ShieldCheck},{href:"/network/subnets",label:"Subnet Planner",icon:Network},{href:"/scenarios",label:"Models & Scenarios",icon:GitBranch},{href:"/environments",label:"Environments",icon:Cloud},{href:"/insights",label:"Insights & Reports",icon:ChartNoAxesCombined}]},
  {label:"Platform",items:[{href:"/integrations",label:"Integrations",icon:RadioTower},{href:"/security",label:"Security",icon:ShieldCheck},{href:"/settings",label:"Settings",icon:Settings}]}
 ];
 export function AppShell({children}:{children:ReactNode}) {
