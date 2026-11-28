@@ -10,6 +10,12 @@ InfraSim is a standalone-first infrastructure design and simulation workspace. I
 - Typed infrastructure resource, connection, scenario, event, metric, and result contracts.
 - Topology validation for duplicate identifiers, broken links, self-links, missing subnet CIDRs, ingress, and security boundaries.
 - Local simulation runner that produces an event sequence, metrics, and a validation summary.
+- Directed network reachability checks with optional protocol filters.
+- Deterministic scenario runner for availability-zone failure, database latency, ingress review, and NAT outage profiles.
+- Interactive 3D topology view using React Three Fiber and Drei.
+- Safe static Terraform plan JSON importer for supported AWS resource types; no Terraform commands or providers are executed.
+- Versioned API routes for health, OpenAPI, topology validation, simulation, scenario execution, and reachability.
+- Browser-local persistence for topology edits, projects, environments, scenarios, simulation history, and workspace name.
 - Demo infrastructure topology and scenario fixtures.
 - Unit tests for topology validation and simulation output.
 - Docker production container.
@@ -73,6 +79,6 @@ docker run --rm -p 3000:3000 infrasim:local
 
 ## Important scope and safety notes
 
-This initial version is a local simulation and UI foundation. Demo dashboard metrics are illustrative, not live service telemetry. The topology preview is not yet a full drag-and-drop editor, and the local engine performs structural model checks rather than packet-level or protocol-accurate simulation. Terraform and cloud connections are not applied or queried. No real infrastructure is mutated.
+This initial version is a local simulation and UI foundation. Demo dashboard metrics are illustrative, not live service telemetry. The logical engine performs graph and model checks rather than packet-level or protocol-accurate simulation. Terraform import is a preview and does not yet persist imported resources into a project. Terraform and cloud connections are not applied or queried. No real infrastructure is mutated.
 
 Before introducing live AWS connections, add short-lived AssumeRole credentials, explicit external IDs, read-only defaults, tenant-scoped authorization, audit logging, isolated workers, and opt-in write capabilities.
