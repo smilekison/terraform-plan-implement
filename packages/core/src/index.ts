@@ -6,3 +6,5 @@ export * from "./importers/terraform-plan-json";
 export * from "./schemas/topology.schema";
 export * from "./scenarios/runner";
 export * from "./schemas/scenario.schema";
+export * from "./network/policies";
+export * from "./schemas/policies.schema";
