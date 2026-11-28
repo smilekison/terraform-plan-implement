@@ -1,45 +1,78 @@
 # InfraSim
 
-A standalone-first infrastructure design, simulation, and validation workspace. AutoDeploy is an optional integration, not a runtime dependency.
+InfraSim is a standalone-first infrastructure design and simulation workspace. It helps engineers model infrastructure, inspect connectivity, run local validation scenarios, and review simulation events. AutoDeploy is an optional external integration, not a runtime dependency.
 
-## Product direction
+## Current implementation
 
-InfraSim helps platform and cloud engineers model infrastructure, validate network reachability, run deterministic scenarios, inspect events and metrics, and later connect observed AWS infrastructure. The product separates topology, simulation, visualization, scenarios, and integrations into independently evolving modules.
+- Next.js App Router application with a responsive dark engineering workspace.
+- Separate feature modules and routes for dashboard, projects, simulations, topology, infrastructure, scenarios, environments, insights, integrations, security, and settings.
+- Shared navigation shell, page headers, statistics components, and design tokens.
+- Typed infrastructure resource, connection, scenario, event, metric, and result contracts.
+- Topology validation for duplicate identifiers, broken links, self-links, missing subnet CIDRs, ingress, and security boundaries.
+- Local simulation runner that produces an event sequence, metrics, and a validation summary.
+- Demo infrastructure topology and scenario fixtures.
+- Unit tests for topology validation and simulation output.
+- Docker production container.
 
-## First release
+## Project structure
 
-The initial release establishes a polished web workspace with:
-- Dashboard and project overview
-- Infrastructure topology workspace with editable nodes and links
-- Deterministic network reachability checks
-- Scenario library and simulation runs
-- Event timeline and run metrics
-- Environments, reports, settings, and integration areas
-- Standalone operation with optional AutoDeploy connection point
+```text
+src/
+  app/                    # Route composition only
+  components/
+    layout/                # Application shell and navigation
+    ui/                    # Reusable UI components
+  features/
+    dashboard/
+    environments/
+    infrastructure/
+    insights/
+    integrations/
+    projects/
+    scenarios/
+    security/
+    settings/
+    simulations/
+    topology/
+  lib/                     # App-level fixtures and helpers
+packages/
+  core/
+    src/
+      fixtures/
+      simulation/
+      topology/
+      domain.ts
+```
 
-## Architecture
+## Run locally
 
-The application is a modular monolith at the start:
-- `apps/web`: Next.js application and route composition
-- `packages/core`: domain types, topology operations, and simulation rules
-- `packages/ui`: shared design system primitives
-- `packages/config`: shared TypeScript and tooling configuration
-
-This keeps deployment straightforward while preserving strong module boundaries. Simulation workers, AWS connectors, and external adapters can be extracted when load and product requirements justify it.
-
-## Development
-
-Requirements: Node.js 20.9+ and npm 10+.
+Requires Node.js 20.9+ (Node 22 recommended) and npm 10+.
 
 ```bash
 npm install
 npm run dev
+```
+
+Quality commands:
+
+```bash
 npm run lint
 npm run typecheck
 npm run test
 npm run build
 ```
 
-## Safety
+Open http://localhost:3000.
 
-The first release is a local simulation and planning tool. It does not apply Terraform, change cloud resources, or claim live AWS telemetry. Live cloud integration must use explicit opt-in, least-privilege credentials, and auditable operations.
+## Run with Docker
+
+```bash
+docker build -t infrasim:local .
+docker run --rm -p 3000:3000 infrasim:local
+```
+
+## Important scope and safety notes
+
+This initial version is a local simulation and UI foundation. Demo dashboard metrics are illustrative, not live service telemetry. The topology preview is not yet a full drag-and-drop editor, and the local engine performs structural model checks rather than packet-level or protocol-accurate simulation. Terraform and cloud connections are not applied or queried. No real infrastructure is mutated.
+
+Before introducing live AWS connections, add short-lived AssumeRole credentials, explicit external IDs, read-only defaults, tenant-scoped authorization, audit logging, isolated workers, and opt-in write capabilities.
