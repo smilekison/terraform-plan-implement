@@ -25,7 +25,7 @@ InfraSim starts as a modular monolith. The Next.js web application hosts route h
 
 ## Current execution semantics
 
-The current engine performs logical graph checks. It does not implement AWS route-table evaluation, security-group state tracking, NACL ordering, packet-level simulation, TCP state machines, or live cloud observation. Scenario profiles are deterministic approximations and are labelled as such in the UI. No Terraform command is invoked and no infrastructure is mutated.
+Terraform plan import currently maps supported resource objects into the active topology, but does not reconstruct dependency edges or provider-specific routing/security semantics. The current engine performs logical graph checks. It does not implement AWS route-table evaluation, security-group state tracking, NACL ordering, packet-level simulation, TCP state machines, or live cloud observation. Scenario profiles are deterministic approximations and are labelled as such in the UI. No Terraform command is invoked and no infrastructure is mutated.
 
 ## API boundary
 
@@ -33,7 +33,7 @@ All API endpoints validate payloads before invoking core logic. The v1 API curre
 
 ## Persistence roadmap
 
-The topology editor stores its current graph in browser local storage. Project, environment, scenario, and simulation history data remain demo/session data. Before multi-user production use, add PostgreSQL persistence, tenant isolation, authentication, RBAC, audit events, and background workers.
+The topology editor stores its current graph in schema-validated browser local storage. The 2D editor, 3D renderer, Terraform import flow, and simulation runner share the active topology. Project, environment, scenario, and simulation history data remain browser-local/demo data. Before multi-user production use, add PostgreSQL persistence, tenant isolation, authentication, RBAC, audit events, and background workers.
 
 ## Production integration roadmap
 
