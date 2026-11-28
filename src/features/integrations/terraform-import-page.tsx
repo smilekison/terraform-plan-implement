@@ -21,7 +21,6 @@ export function TerraformImportPage(){
  }
  function addToWorkspace(){
   if(!result||result.resources.length===0)return;
-  let added=0;
   setTopology(current=>{
    const used=new Set(current.resources.map(resource=>resource.id));
    const imported=result.resources.map((resource,index)=>{
