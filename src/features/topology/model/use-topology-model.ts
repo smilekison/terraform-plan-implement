@@ -14,6 +14,8 @@ import { TopologySchema } from "@core/schemas/topology.schema";
  */
 export const TOPOLOGY_STORAGE_KEY = "infrasim-topology-model-v1";
 
+const isTopology = (value: unknown): value is Topology => TopologySchema.safeParse(value).success;
+
 export function useTopologyModel() {
-  return usePersistentState<Topology>(TOPOLOGY_STORAGE_KEY, demoTopology, (value): value is Topology => TopologySchema.safeParse(value).success);
+  return usePersistentState<Topology>(TOPOLOGY_STORAGE_KEY, demoTopology, isTopology);
 }
