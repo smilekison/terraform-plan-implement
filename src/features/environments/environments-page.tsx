@@ -4,7 +4,7 @@ import { Cloud, Plus, ShieldCheck, Save, Check } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { usePersistentState } from "@/lib/storage/use-persistent-state";
 import { initialEnvironments } from "./environment-data";
-import type { WorkspaceEnvironment, WorkspaceContext } from "@/lib/workspace";
+import type { WorkspaceEnvironment } from "@/lib/workspace";
 import { WORKSPACE_KEYS, isEnvironmentList } from "@/lib/workspace";
 export function EnvironmentsPage() {
  const [items,setItems,hydrated] = usePersistentState<WorkspaceEnvironment[]>(WORKSPACE_KEYS.environments,initialEnvironments,isEnvironmentList);
