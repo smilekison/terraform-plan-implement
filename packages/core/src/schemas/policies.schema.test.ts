@@ -24,4 +24,17 @@ describe("network policy request schema",()=>{
   const oversized={...policies,routeTable:{id:"rt",routes:Array.from({length:501},(_,i)=>({destinationCidr:"0.0.0.0/0",targetId:String(i),targetType:"local"}))}};
   expect(NetworkPolicyEvaluationSchema.safeParse({flow:{sourceIp:"10.0.1.1",destinationIp:"10.0.2.2",protocol:"tcp",destinationPort:443},policies:oversized}).success).toBe(false);
  });
+
+ it("rejects invalid IPv4 CIDRs even when their shape looks valid",()=>{
+  const invalid={...policies,routeTable:{id:"rt",routes:[{destinationCidr:"10.999.0.0/16",targetId:"local",targetType:"local"}]}};
+  expect(NetworkPolicyEvaluationSchema.safeParse({flow:{sourceIp:"10.0.1.1",destinationIp:"10.0.2.2",protocol:"tcp",destinationPort:443},policies:invalid}).success).toBe(false);
+ });
+ it("rejects duplicate network ACL rule numbers per direction",()=>{
+  const invalid={...policies,sourceAcl:{...policies.sourceAcl,egress:[rule,rule]}};
+  expect(NetworkPolicyEvaluationSchema.safeParse({flow:{sourceIp:"10.0.1.1",destinationIp:"10.0.2.2",protocol:"tcp",destinationPort:443},policies:invalid}).success).toBe(false);
+ });
+ it("rejects deny actions in security groups because they are allow-list controls",()=>{
+  const invalid={...policies,destinationSecurityGroup:{...policies.destinationSecurityGroup,ingress:[{...rule,action:"deny"}]}};
+  expect(NetworkPolicyEvaluationSchema.safeParse({flow:{sourceIp:"10.0.1.1",destinationIp:"10.0.2.2",protocol:"tcp",destinationPort:443},policies:invalid}).success).toBe(false);
+ });
 });
