@@ -3,6 +3,7 @@
 import { usePersistentState } from "@/lib/storage/use-persistent-state";
 import { demoTopology } from "@core/fixtures/demo-topology";
 import type { Topology } from "@core/domain";
+import { TopologySchema } from "@core/schemas/topology.schema";
 
 /**
  * The browser workspace's canonical topology model.
@@ -14,5 +15,5 @@ import type { Topology } from "@core/domain";
 export const TOPOLOGY_STORAGE_KEY = "infrasim-topology-model-v1";
 
 export function useTopologyModel() {
-  return usePersistentState<Topology>(TOPOLOGY_STORAGE_KEY, demoTopology);
+  return usePersistentState<Topology>(TOPOLOGY_STORAGE_KEY, demoTopology, (value): value is Topology => TopologySchema.safeParse(value).success);
 }
