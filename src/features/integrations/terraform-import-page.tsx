@@ -33,7 +33,7 @@ export function TerraformImportPage(){
    added=imported.length;
    return {...current,resources:[...current.resources,...imported],updatedAt:new Date().toISOString()};
   });
-  setImportNotice(added+" resources added to the active workspace topology.");
+  setImportNotice(result.resources.length+" resources added to the active workspace topology.");
  }
  return <div className="page"><Link href="/integrations" className="muted" style={{fontSize:11}}><ArrowLeft size={12} style={{verticalAlign:"middle"}}/> Back to integrations</Link>
  <PageHeader eyebrow="Import / infrastructure as code" title="Terraform plan import" description="Convert a Terraform show -json plan into a reviewable infrastructure resource model." action={<span className="tag">Static analysis only</span>}/>
