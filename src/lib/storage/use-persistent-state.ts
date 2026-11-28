@@ -1,18 +1,19 @@
 "use client";
-import {useEffect,useState} from "react";
-
-export function usePersistentState<T>(key:string,initialValue:T,validate?:(value:unknown)=>value is T):[T,(value:T|((current:T)=>T))=>void,boolean]{
- const [value,setValue]=useState<T>(initialValue);
- const [hydrated,setHydrated]=useState(false);
- useEffect(()=>{
-  try{const stored=window.localStorage.getItem(key);if(stored!==null){const parsed:unknown=JSON.parse(stored);if(validate&&!validate(parsed))throw new Error("Stored value failed validation.");setValue(parsed as T);}}
-  catch{try{window.localStorage.removeItem(key);}catch{/* Storage can be unavailable in restricted browser contexts. */}}
-  finally{setHydrated(true);}
- },[key,validate]);
- useEffect(()=>{
-  if(!hydrated)return;
-  try{window.localStorage.setItem(key,JSON.stringify(value));}
-  catch{/* Storage may be disabled or full; in-memory state remains usable. */}
- },[key,value,hydrated]);
- return [value,setValue,hydrated];
+import { useEffect, useState } from "react";
+import { readStoredValue, writeStoredValue } from "./persistent-state";
+/** Hydration-safe local persistence; memory state remains usable when storage is blocked. */
+export function usePersistentState<T>(key: string, initialValue: T, validate?: (value: unknown) => value is T): [T, (value: T | ((current: T) => T)) => void, boolean, boolean] {
+  const [value, setValue] = useState<T>(initialValue);
+  const [hydrated, setHydrated] = useState(false);
+  const [persisted, setPersisted] = useState(true);
+  useEffect(() => {
+    const result = readStoredValue(window.localStorage, key, initialValue, validate);
+    setValue(result.value);
+    setPersisted(result.status !== "invalid");
+    setHydrated(true);
+  // Callers should keep the initial value and validator stable for a given key.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  useEffect(() => { if (hydrated) setPersisted(writeStoredValue(window.localStorage, key, value)); }, [key, value, hydrated]);
+  return [value, setValue, hydrated, persisted];
 }
