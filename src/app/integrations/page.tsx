@@ -1,1 +1,2 @@
-import {IntegrationsPage} from "@/features/integrations/integrations-page";export default function Page(){return <IntegrationsPage/>;}
+import { IntegrationsPage } from "@/features/integrations";
+export default function Page() { return <IntegrationsPage />; }

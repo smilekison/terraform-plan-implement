@@ -1,1 +1,2 @@
-import {InsightsPage} from "@/features/insights/insights-page";export default function Page(){return <InsightsPage/>;}
+import { InsightsPage } from "@/features/insights";
+export default function Page() { return <InsightsPage />; }

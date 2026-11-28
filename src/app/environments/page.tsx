@@ -1,1 +1,2 @@
-import {EnvironmentsPage} from "@/features/environments/environments-page";export default function Page(){return <EnvironmentsPage/>;}
+import { EnvironmentsPage } from "@/features/environments";
+export default function Page() { return <EnvironmentsPage />; }

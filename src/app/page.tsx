@@ -1,2 +1,2 @@
-import { DashboardPage } from "@/features/dashboard/dashboard-page";
+import { DashboardPage } from "@/features/dashboard";
 export default function Page() { return <DashboardPage />; }

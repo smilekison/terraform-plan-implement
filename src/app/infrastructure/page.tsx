@@ -1,1 +1,2 @@
-import {InfrastructurePage} from "@/features/infrastructure/infrastructure-page";export default function Page(){return <InfrastructurePage/>;}
+import { InfrastructurePage } from "@/features/infrastructure";
+export default function Page() { return <InfrastructurePage />; }
