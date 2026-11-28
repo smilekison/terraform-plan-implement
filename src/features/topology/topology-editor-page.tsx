@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ReactFlow, Background, Controls, MiniMap, addEdge, useEdgesState, useNodesState,
   type Connection, type Edge, type Node
@@ -11,6 +11,7 @@ import { downloadJson } from "@/lib/files/download-json";
 import { demoTopology } from "@core/fixtures/demo-topology";
 import { useTopologyModel } from "@/features/topology/model/use-topology-model";
 import { validateTopology } from "@core/topology/validate";
+import { TopologySchema } from "@core/schemas/topology.schema";
 import type { InfrastructureResource, ResourceKind, Topology } from "@core/domain";
 
 type ResourceNodeData = { label: string; kind: ResourceKind; status: string; region: string; cidr?: string };
@@ -32,6 +33,7 @@ export function TopologyEditorPage(){
  const [edges,setEdges,onEdgesChange]=useEdgesState(initialEdges);
  const [selected,setSelected]=useState<string|null>(null);
  const [notice,setNotice]=useState("");
+ const importInput=useRef<HTMLInputElement>(null);
  const [editorReady,setEditorReady]=useState(false);
  useEffect(()=>{
   if(!topologyHydrated)return;
@@ -53,6 +55,21 @@ export function TopologyEditorPage(){
    links:edges.map(edge=>({id:edge.id,source:edge.source,target:edge.target,protocol:typeof edge.label==="string"?edge.label:"TCP"}))
   }));
  },[nodes,edges,editorReady,setTopology]);
+ const handleImport=async(file?:File)=>{
+  if(!file)return;
+  try{
+   const parsed:unknown=JSON.parse(await file.text());
+   const validated=TopologySchema.safeParse(parsed);
+   if(!validated.success){setNotice("Import rejected: "+validated.error.issues.slice(0,2).map(issue=>issue.message).join("; "));return;}
+   const imported=validated.data;
+   setTopology(imported);
+   setNodes(imported.resources.map(resource=>({id:resource.id,position:{x:resource.x,y:resource.y},data:{label:resource.name,kind:resource.kind,status:resource.status,region:resource.region,cidr:resource.cidr},style:{background:"#142234",border:"1px solid #38506a",borderRadius:10,color:"#e9eef7",padding:12,minWidth:145,fontSize:12}})));
+   setEdges(imported.links.map(link=>({id:link.id,source:link.source,target:link.target,label:link.protocol,animated:true,style:{stroke:"#80e0c1",strokeWidth:1.6},labelStyle:{fill:"#aab8ca",fontSize:10}})));
+   setSelected(null);
+   setNotice("Imported "+imported.resources.length+" resources and "+imported.links.length+" connections.");
+  }catch{setNotice("Import rejected: choose a valid InfraSim topology JSON file.");}
+  finally{if(importInput.current)importInput.current.value="";}
+ };
  const onConnect=useCallback((connection:Connection)=>setEdges(current=>addEdge({...connection,animated:true,style:{stroke:"#80e0c1",strokeWidth:1.6}},current)),[setEdges]);
  const model=useMemo<Topology>(()=>({...topology,resources:nodes.map(n=>({
    ...(topology.resources.find(resource=>resource.id===n.id)??{}),id:n.id,name:n.data.label,kind:n.data.kind,region:n.data.region,status:n.data.status as InfrastructureResource["status"],cidr:n.data.cidr,x:n.position.x,y:n.position.y
@@ -66,7 +83,7 @@ export function TopologyEditorPage(){
  };
  const selectedNode=nodes.find(n=>n.id===selected);
  return <div className="page">
-  <PageHeader eyebrow="Engineering / visual designer" title="Topology Editor" description="Build an infrastructure graph by adding resources and connecting their network paths." action={<div style={{display:"flex",gap:8}}><button className="btn" onClick={()=>downloadJson(model,"infrasim-topology.json")}>Export JSON</button><button className="btn btn-primary" onClick={()=>setNotice("Model validated: "+issues.filter(i=>i.severity==="error").length+" errors and "+issues.filter(i=>i.severity==="warning").length+" warnings.")}>Validate model</button></div>}/>
+  <PageHeader eyebrow="Engineering / visual designer" title="Topology Editor" description="Build an infrastructure graph by adding resources and connecting their network paths." action={<div style={{display:"flex",gap:8}}><input ref={importInput} type="file" accept=".json,application/json" hidden onChange={event=>handleImport(event.target.files?.[0])}/><button className="btn" onClick={()=>importInput.current?.click()}>Import JSON</button><button className="btn" onClick={()=>downloadJson(model,"infrasim-topology.json")}>Export JSON</button><button className="btn btn-primary" onClick={()=>setNotice("Model validated: "+issues.filter(i=>i.severity==="error").length+" errors and "+issues.filter(i=>i.severity==="warning").length+" warnings.")}>Validate model</button></div>}/>
   {notice&&<div className="card" style={{marginBottom:12,color:"#9af0d4",fontSize:11}}>{notice}</div>}
   <div className="two-col" style={{gridTemplateColumns:"minmax(0,1fr) 270px"}}>
    <section className="card" style={{padding:8}}>
