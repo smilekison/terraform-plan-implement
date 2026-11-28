@@ -16,7 +16,7 @@ InfraSim starts as a modular monolith. The Next.js web application hosts route h
 
 - `domain.ts`: infrastructure, scenario, event, metric, and result types.
 - `topology/`: graph integrity and model validation.
-- `network/`: directed logical reachability.
+- `network/`: directed logical reachability and IPv4 CIDR parsing, containment, and overlap utilities.
 - `simulation/`: deterministic logical simulation and event generation.
 - `scenarios/`: controlled logical fault profiles.
 - `importers/`: static Terraform plan JSON parsing.
@@ -25,7 +25,7 @@ InfraSim starts as a modular monolith. The Next.js web application hosts route h
 
 ## Current execution semantics
 
-Terraform plan import currently maps supported resource objects into the active topology, but does not reconstruct dependency edges or provider-specific routing/security semantics. The current engine performs logical graph checks. It does not implement AWS route-table evaluation, security-group state tracking, NACL ordering, packet-level simulation, TCP state machines, or live cloud observation. Scenario profiles are deterministic approximations and are labelled as such in the UI. No Terraform command is invoked and no infrastructure is mutated.
+Terraform plan import currently maps supported resource objects into the active topology, but does not reconstruct dependency edges or provider-specific routing/security semantics. The current engine performs logical graph checks. It does not implement AWS route-table evaluation, security-group state tracking, NACL ordering, packet-level simulation, TCP state machines, or live cloud observation. Scenario profiles are deterministic approximations and are labelled as such in the UI. Simulation output includes a step-through event trace and synthetic latency/utilisation metrics for visual review. No Terraform command is invoked and no infrastructure is mutated.
 
 ## API boundary
 

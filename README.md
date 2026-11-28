@@ -6,13 +6,13 @@ InfraSim is a standalone-first infrastructure design and simulation workspace. I
 
 - Next.js App Router application with a responsive dark engineering workspace.
 - Separate feature modules and routes for dashboard, projects, simulations, topology, infrastructure, scenarios, environments, insights, integrations, security, and settings.
-- Shared navigation shell, page headers, statistics components, and design tokens.
+- Shared navigation shell, page headers, statistics components, and design tokens.\n- Route-level loading skeletons, error recovery, keyboard skip navigation, and baseline security response headers.
 - Typed infrastructure resource, connection, scenario, event, metric, and result contracts.
 - Topology validation for duplicate identifiers, broken links, self-links, missing subnet CIDRs, ingress, and security boundaries.
 - Local simulation runner that produces an event sequence, metrics, and a validation summary.
-- Directed network reachability checks with optional protocol filters.
+- Directed network reachability checks with optional protocol filters.\n- IPv4 CIDR parsing, containment, overlap utilities, and invalid-CIDR topology findings.
 - Deterministic scenario runner for availability-zone failure, database latency, ingress review, and NAT outage profiles.
-- Interactive 3D topology view using React Three Fiber and Drei.
+- Interactive 3D topology view using React Three Fiber and Drei, driven by the same saved topology as the 2D editor.\n- Validated topology JSON import/export and editable resource properties.\n- Simulation event timeline replay plus latency and resource-utilisation charts (synthetic logical metrics).
 - Safe static Terraform plan JSON importer for supported AWS resource types, with reviewed resources added to the active local topology; no Terraform commands or providers are executed.
 - Versioned API routes for health, OpenAPI, topology validation, simulation, scenario execution, and reachability.
 - Browser-local persistence for the canonical topology model, projects, environments, scenarios, simulation history, and workspace name. The 2D editor, 3D renderer, and simulation runner share that topology model.
