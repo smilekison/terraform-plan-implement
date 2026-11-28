@@ -27,10 +27,10 @@ describe("cost estimate CSV export", () => {
   it("neutralizes spreadsheet formula injection in user-controlled labels", () => {
     const estimate = estimateInfrastructureCost({
       currency: "USD",
-      items: [{ id: "unsafe", name: "=HYPERLINK(\"https://bad.example\")", category: "+SUM(A1:A2)", quantity: 1, unitRate: 1, interval: "monthly" }]
+      items: [{ id: "unsafe", name: '=HYPERLINK("https://bad.example")', category: "+SUM(A1:A2)", quantity: 1, unitRate: 1, interval: "monthly" }]
     });
     const csv = serializeCostEstimateCsv(estimate);
-    expect(csv).toContain(""'=HYPERLINK(""https://bad.example"")"");
-    expect(csv).toContain(""'+SUM(A1:A2)"");
+    expect(csv).toContain('"\'=HYPERLINK(""https://bad.example"")"');
+    expect(csv).toContain('"\'+SUM(A1:A2)"');
   });
 });
