@@ -1,0 +1,1 @@
+import {TerraformImportPage} from "@/features/integrations/terraform-import-page";export default function Page(){return <TerraformImportPage/>;}
