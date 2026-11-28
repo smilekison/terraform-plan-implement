@@ -13,7 +13,7 @@ import { useTopologyModel } from "@/features/topology/model/use-topology-model";
 import { validateTopology } from "@core/topology/validate";
 import type { InfrastructureResource, ResourceKind, Topology } from "@core/domain";
 
-type ResourceNodeData = { label: string; kind: ResourceKind; status: string; region: string };
+type ResourceNodeData = { label: string; kind: ResourceKind; status: string; region: string; cidr?: string };
 const palette: {kind:ResourceKind;label:string;icon:typeof Network}[] = [
   {kind:"internet",label:"Internet",icon:Globe},{kind:"gateway",label:"Gateway",icon:Router},
   {kind:"load-balancer",label:"Load balancer",icon:Workflow},{kind:"compute",label:"Compute",icon:Server},
@@ -37,7 +37,7 @@ export function TopologyEditorPage(){
   if(!topologyHydrated)return;
   setNodes(topology.resources.map(resource=>({
    id:resource.id,position:{x:resource.x,y:resource.y},
-   data:{label:resource.name,kind:resource.kind,status:resource.status,region:resource.region},
+   data:{label:resource.name,kind:resource.kind,status:resource.status,region:resource.region,cidr:resource.cidr},
    style:{background:"#142234",border:"1px solid #38506a",borderRadius:10,color:"#e9eef7",padding:12,minWidth:145,fontSize:12}
   })));
   setEdges(topology.links.map(link=>({id:link.id,source:link.source,target:link.target,label:link.protocol,animated:true,style:{stroke:"#80e0c1",strokeWidth:1.6},labelStyle:{fill:"#aab8ca",fontSize:10}})));
@@ -48,14 +48,14 @@ export function TopologyEditorPage(){
   setTopology(current=>({...current,
    resources:nodes.map(node=>{
     const previous=current.resources.find(resource=>resource.id===node.id);
-    return {...previous,id:node.id,name:node.data.label,kind:node.data.kind,region:node.data.region,status:node.data.status as InfrastructureResource["status"],x:node.position.x,y:node.position.y};
+    return {...previous,id:node.id,name:node.data.label,kind:node.data.kind,region:node.data.region,status:node.data.status as InfrastructureResource["status"],cidr:node.data.cidr,x:node.position.x,y:node.position.y};
    }),
    links:edges.map(edge=>({id:edge.id,source:edge.source,target:edge.target,protocol:typeof edge.label==="string"?edge.label:"TCP"}))
   }));
  },[nodes,edges,editorReady,setTopology]);
  const onConnect=useCallback((connection:Connection)=>setEdges(current=>addEdge({...connection,animated:true,style:{stroke:"#80e0c1",strokeWidth:1.6}},current)),[setEdges]);
  const model=useMemo<Topology>(()=>({...topology,resources:nodes.map(n=>({
-   id:n.id,name:n.data.label,kind:n.data.kind,region:n.data.region,status:n.data.status as InfrastructureResource["status"],x:n.position.x,y:n.position.y
+   id:n.id,name:n.data.label,kind:n.data.kind,region:n.data.region,status:n.data.status as InfrastructureResource["status"],cidr:n.data.cidr,x:n.position.x,y:n.position.y
  })),links:edges.map(e=>({id:e.id,source:e.source,target:e.target,protocol:typeof e.label==="string"?e.label:"TCP"}))}),[topology,nodes,edges]);
  const issues=useMemo(()=>validateTopology(model),[model]);
  const addResource=(kind:ResourceKind)=>{
@@ -80,7 +80,12 @@ export function TopologyEditorPage(){
    <aside className="card">
     <div className="card-title">Resource palette</div><div className="card-sub">Add infrastructure building blocks</div>
     <div className="mini-list" style={{marginTop:16}}>{palette.map(item=>{const Icon=item.icon;return <button key={item.kind} onClick={()=>addResource(item.kind)} className="btn" style={{width:"100%",justifyContent:"flex-start"}}><Icon size={14}/>{item.label}<Plus size={13} style={{marginLeft:"auto"}}/></button>})}</div>
-    <div style={{borderTop:"1px solid #263345",marginTop:19,paddingTop:16}}><div className="card-title">Selection</div>{selectedNode?<><div className="mini-main" style={{marginTop:10}}>{selectedNode.data.label}</div><div className="mini-meta">{selectedNode.data.kind} · {selectedNode.data.region}</div><button className="btn" style={{marginTop:12}} onClick={()=>{setNodes(current=>current.filter(n=>n.id!==selectedNode.id));setEdges(current=>current.filter(e=>e.source!==selectedNode.id&&e.target!==selectedNode.id));setSelected(null)}}>Remove resource</button></>:<div className="card-sub" style={{marginTop:8}}>Select a node to inspect it.</div>}</div>
+    <div style={{borderTop:"1px solid #263345",marginTop:19,paddingTop:16}}><div className="card-title">Selection</div>{selectedNode?<><div className="mini-main" style={{marginTop:10}}>{selectedNode.data.label}</div><div className="mini-meta">{selectedNode.data.kind} · {selectedNode.id}</div>
+      <label className="field-label" style={{display:"block",marginTop:12}}>Resource name</label><input className="field" value={selectedNode.data.label} onChange={event=>setNodes(current=>current.map(node=>node.id===selectedNode.id?{...node,data:{...node.data,label:event.target.value}}:node))}/>
+      <label className="field-label" style={{display:"block",marginTop:10}}>Region</label><input className="field" value={selectedNode.data.region} onChange={event=>setNodes(current=>current.map(node=>node.id===selectedNode.id?{...node,data:{...node.data,region:event.target.value}}:node))}/>
+      <label className="field-label" style={{display:"block",marginTop:10}}>Health status</label><select className="field" value={selectedNode.data.status} onChange={event=>setNodes(current=>current.map(node=>node.id===selectedNode.id?{...node,data:{...node.data,status:event.target.value}}:node))}><option value="healthy">Healthy</option><option value="warning">Warning</option><option value="failed">Failed</option><option value="unknown">Unknown</option></select>
+      <label className="field-label" style={{display:"block",marginTop:10}}>CIDR block</label><input className="field" placeholder="10.0.1.0/24" value={selectedNode.data.cidr??""} onChange={event=>setNodes(current=>current.map(node=>node.id===selectedNode.id?{...node,data:{...node.data,cidr:event.target.value||undefined}}:node))}/>
+      <button className="btn" style={{marginTop:12}} onClick={()=>{setNodes(current=>current.filter(n=>n.id!==selectedNode.id));setEdges(current=>current.filter(e=>e.source!==selectedNode.id&&e.target!==selectedNode.id));setSelected(null)}}>Remove resource</button></>:<div className="card-sub" style={{marginTop:8}}>Select a node to inspect it.</div>}</div>
     <div style={{borderTop:"1px solid #263345",marginTop:19,paddingTop:16}}><div className="section-row"><div className="card-title">Model checks</div><span className={issues.some(i=>i.severity==="error")?"status warn":"status"}>{issues.length} findings</span></div>{issues.length===0?<div className="card-sub">No structural issues detected.</div>:issues.slice(0,5).map((issue,i)=><div className="mini-row" key={issue.code+i}><div className="mini-main">{issue.code.replaceAll("_"," ")}</div><span className={issue.severity==="error"?"status warn":"tag"}>{issue.severity}</span></div>)}</div>
    </aside>
   </div>
