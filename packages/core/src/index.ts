@@ -4,3 +4,4 @@ export * from "./simulation/run";
 export * from "./network/reachability";
 export * from "./importers/terraform-plan-json";
 export * from "./schemas/topology.schema";
+export * from "./scenarios/runner";
