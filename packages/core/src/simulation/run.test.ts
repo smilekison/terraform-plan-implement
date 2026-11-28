@@ -1,5 +1,9 @@
 import {describe,it,expect} from "vitest";import {runSimulation} from "./run";import {demoTopology} from "../fixtures/demo-topology";import {validateTopology} from "../topology/validate";
-describe("topology validation",()=>{it("accepts the demo topology without structural errors",()=>{expect(validateTopology(demoTopology).filter(x=>x.severity==="error")).toHaveLength(0)});it("detects broken references",()=>{const broken={...demoTopology,links:[...demoTopology.links,{id:"broken",source:"missing",target:"app",protocol:"TCP"}]};expect(validateTopology(broken).some(x=>x.code==="BROKEN_LINK")).toBe(true)});});
+describe("topology validation",()=>{it("accepts the demo topology without structural errors",()=>{expect(validateTopology(demoTopology).filter(x=>x.severity==="error")).toHaveLength(0)});it("detects broken references",()=>{const broken={...demoTopology,links:[...demoTopology.links,{id:"broken",source:"missing",target:"app",protocol:"TCP"}]};expect(validateTopology(broken).some(x=>x.code==="BROKEN_LINK")).toBe(true)});
+ it("rejects malformed IPv4 CIDR metadata",()=>{
+  const invalid={...demoTopology,resources:demoTopology.resources.map(resource=>resource.id==="db"?{...resource,cidr:"10.0.999.0/24"}:resource)};
+  expect(validateTopology(invalid).some(issue=>issue.code==="INVALID_CIDR"&&issue.resourceId==="db")).toBe(true);
+ });});
 describe("local simulation",()=>{it("returns topology checks and event records",()=>{const first=runSimulation(demoTopology);const second=runSimulation(demoTopology);expect(first.summary).toEqual(second.summary);expect(first.events.length).toBeGreaterThan(demoTopology.resources.length);expect(first.status).toBe("completed")});
  it("marks unavailable resources as failed checks and emits an error event",()=>{
   const topology={...demoTopology,resources:demoTopology.resources.map(resource=>resource.id==="db"?{...resource,status:"failed" as const}:resource)};
