@@ -26,9 +26,9 @@ function record(value:unknown):Record<string,unknown> {
 
 
 function collectModuleResources(moduleValue: unknown): Record<string, unknown>[] {
-  const module = record(moduleValue);
-  const resources = Array.isArray(module.resources) ? module.resources.map(record) : [];
-  const children = Array.isArray(module.child_modules) ? module.child_modules : [];
+  const moduleConfig = record(moduleValue);
+  const resources = Array.isArray(moduleConfig.resources) ? moduleConfig.resources.map(record) : [];
+  const children = Array.isArray(moduleConfig.child_modules) ? moduleConfig.child_modules : [];
   return [...resources, ...children.flatMap(collectModuleResources)];
 }
 
@@ -55,6 +55,7 @@ export function importTerraformPlanJson(input:string):TerraformPlanImportResult 
   if (!Array.isArray(root.resource_changes)) throw new Error("This JSON is not a Terraform plan: resource_changes is missing.");
   const warnings:string[]=[];
   const resources:InfrastructureResource[]=[];
+  const usedResourceIds = new Set<string>();
   const links:InfrastructureLink[]=[];
   const changes=root.resource_changes as PlanChange[];
   for (const item of changes) {
@@ -69,8 +70,13 @@ export function importTerraformPlanJson(input:string):TerraformPlanImportResult 
     const name=typeof tags.Name==="string" ? tags.Name : address.split(".").slice(-1)[0];
     const region=typeof after.region==="string" ? after.region : "unknown";
     const cidr=typeof after.cidr_block==="string" ? after.cidr_block : undefined;
+    const baseId = address.replace(/[^a-zA-Z0-9_-]/g,"-");
+    let id = baseId;
+    let suffix = 2;
+    while (usedResourceIds.has(id)) { id = baseId + "-" + suffix; suffix += 1; }
+    usedResourceIds.add(id);
     resources.push({
-      id:address.replace(/[^a-zA-Z0-9_-]/g,"-"),
+      id,
       name,kind,region,status:"unknown",
       x:100+(resources.length%4)*210,y:100+Math.floor(resources.length/4)*150,
       ...(cidr?{cidr}:{}),
@@ -80,7 +86,7 @@ export function importTerraformPlanJson(input:string):TerraformPlanImportResult 
   const configuration = record(root.configuration);
   const rootModule = record(configuration.root_module);
   const configuredResources = collectModuleResources(rootModule);
-  const addressToId = new Map(resources.map(resource => [resource.metadata?.terraformAddress ?? "", resource.id]));
+  const addressToId = new Map(resources.map(resource => [resource.metadata?.terraformAddress ?? "", resource.id] as const));
   const addresses = [...addressToId.keys()].filter(Boolean).sort((left, right) => right.length - left.length);
   const linkKeys = new Set<string>();
 
