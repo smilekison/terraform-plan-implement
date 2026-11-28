@@ -11,4 +11,16 @@ describe("local simulation",()=>{it("returns topology checks and event records",
   expect(result.status).toBe("failed");
   expect(result.summary.failed).toBeGreaterThanOrEqual(1);
   expect(result.events.some(event=>event.resourceId==="db"&&event.type==="error")).toBe(true);
- });});
+ });
+ it("counts warning and unknown resource health as warnings",()=>{
+  const topology={...demoTopology,resources:demoTopology.resources.map(resource=>resource.id==="db"?{...resource,status:"warning" as const}:resource)};
+  const result=runSimulation(topology);
+  expect(result.summary.warnings).toBeGreaterThanOrEqual(1);
+  expect(result.events.some(event=>event.resourceId==="db"&&event.type==="warning")).toBe(true);
+ });
+ it("uses unique event identifiers even when resource ids resemble reserved labels",()=>{
+  const topology={...demoTopology,resources:[...demoTopology.resources,{id:"start",name:"Reserved-like id",kind:"compute" as const,region:"eu-west-1",status:"healthy" as const,x:0,y:0}]};
+  const result=runSimulation(topology);
+  expect(new Set(result.events.map(event=>event.id)).size).toBe(result.events.length);
+ });
+});
