@@ -1,0 +1,1 @@
+import {TopologyEditorPage} from "@/features/topology/topology-editor-page";export default function Page(){return <TopologyEditorPage/>;}
