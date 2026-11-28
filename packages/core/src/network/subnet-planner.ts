@@ -16,7 +16,6 @@ export interface SubnetPlan {
   subnetCount: number;
   subnets: PlannedSubnet[];
 }
-const IPV4_SPACE = 0x1_0000_0000;
 function numberToIPv4(value: number): string {
   const address = value >>> 0;
   return [address >>> 24, (address >>> 16) & 255, (address >>> 8) & 255, address & 255].join(".");
