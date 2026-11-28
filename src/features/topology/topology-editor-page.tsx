@@ -55,7 +55,7 @@ export function TopologyEditorPage(){
  },[nodes,edges,editorReady,setTopology]);
  const onConnect=useCallback((connection:Connection)=>setEdges(current=>addEdge({...connection,animated:true,style:{stroke:"#80e0c1",strokeWidth:1.6}},current)),[setEdges]);
  const model=useMemo<Topology>(()=>({...topology,resources:nodes.map(n=>({
-   id:n.id,name:n.data.label,kind:n.data.kind,region:n.data.region,status:n.data.status as InfrastructureResource["status"],cidr:n.data.cidr,x:n.position.x,y:n.position.y
+   ...(topology.resources.find(resource=>resource.id===n.id)??{}),id:n.id,name:n.data.label,kind:n.data.kind,region:n.data.region,status:n.data.status as InfrastructureResource["status"],cidr:n.data.cidr,x:n.position.x,y:n.position.y
  })),links:edges.map(e=>({id:e.id,source:e.source,target:e.target,protocol:typeof e.label==="string"?e.label:"TCP"}))}),[topology,nodes,edges]);
  const issues=useMemo(()=>validateTopology(model),[model]);
  const addResource=(kind:ResourceKind)=>{
