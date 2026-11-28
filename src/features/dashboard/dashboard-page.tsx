@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Activity, ArrowUpRight, Boxes, CheckCircle2, Clock3, GitBranch, Network, Play, Plus, ShieldCheck, Zap } from "lucide-react";
+import { Activity, ArrowUpRight, Boxes, CheckCircle2, GitBranch, Network, Play, Plus, ShieldCheck, Zap } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { StatCard } from "@/components/ui/stat-card";
 import { demoTopology } from "@core/fixtures/demo-topology";
