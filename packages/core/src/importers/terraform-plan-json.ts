@@ -1,7 +1,8 @@
-import type { InfrastructureResource, ResourceKind } from "../domain";
+import type { InfrastructureLink, InfrastructureResource, ResourceKind } from "../domain";
 
 export interface TerraformPlanImportResult {
   resources: InfrastructureResource[];
+  links: InfrastructureLink[];
   warnings: string[];
   source: "terraform-plan-json";
 }
@@ -23,6 +24,29 @@ function record(value:unknown):Record<string,unknown> {
   return value && typeof value==="object" && !Array.isArray(value) ? value as Record<string,unknown> : {};
 }
 
+
+function collectModuleResources(moduleValue: unknown): Record<string, unknown>[] {
+  const module = record(moduleValue);
+  const resources = Array.isArray(module.resources) ? module.resources.map(record) : [];
+  const children = Array.isArray(module.child_modules) ? module.child_modules : [];
+  return [...resources, ...children.flatMap(collectModuleResources)];
+}
+
+function collectReferences(value: unknown, references: Set<string>): void {
+  if (Array.isArray(value)) {
+    for (const item of value) collectReferences(item, references);
+    return;
+  }
+  if (!value || typeof value !== "object") return;
+  for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
+    if (key === "references" && Array.isArray(child)) {
+      for (const reference of child) if (typeof reference === "string") references.add(reference);
+    } else {
+      collectReferences(child, references);
+    }
+  }
+}
+
 /** Imports static Terraform plan JSON only. Never executes Terraform, providers, modules, or provisioners. */
 export function importTerraformPlanJson(input:string):TerraformPlanImportResult {
   let parsed:unknown;
@@ -31,6 +55,7 @@ export function importTerraformPlanJson(input:string):TerraformPlanImportResult 
   if (!Array.isArray(root.resource_changes)) throw new Error("This JSON is not a Terraform plan: resource_changes is missing.");
   const warnings:string[]=[];
   const resources:InfrastructureResource[]=[];
+  const links:InfrastructureLink[]=[];
   const changes=root.resource_changes as PlanChange[];
   for (const item of changes) {
     const type=item.type ?? "";
@@ -52,6 +77,32 @@ export function importTerraformPlanJson(input:string):TerraformPlanImportResult 
       metadata:{terraformAddress:address,terraformType:type,plannedActions:actions.join(",")}
     });
   }
+  const configuration = record(root.configuration);
+  const rootModule = record(configuration.root_module);
+  const configuredResources = collectModuleResources(rootModule);
+  const addressToId = new Map(resources.map(resource => [resource.metadata?.terraformAddress ?? "", resource.id]));
+  const addresses = [...addressToId.keys()].filter(Boolean).sort((left, right) => right.length - left.length);
+  const linkKeys = new Set<string>();
+
+  for (const configured of configuredResources) {
+    const address = typeof configured.address === "string" ? configured.address : "";
+    const dependentId = addressToId.get(address);
+    if (!dependentId) continue;
+    const references = new Set<string>();
+    collectReferences(configured.expressions, references);
+    for (const reference of references) {
+      const dependencyAddress = addresses.find(candidate => reference === candidate || reference.startsWith(candidate + ".") || reference.startsWith(candidate + "["));
+      if (!dependencyAddress) continue;
+      const dependencyId = addressToId.get(dependencyAddress);
+      if (!dependencyId || dependencyId === dependentId) continue;
+      const key = dependencyId + "->" + dependentId;
+      if (linkKeys.has(key)) continue;
+      linkKeys.add(key);
+      links.push({id:"terraform-dependency-" + links.length,source:dependencyId,target:dependentId,protocol:"DEPENDS_ON"});
+    }
+  }
+
   if (resources.length===0) warnings.push("No supported, non-deleted AWS resources were found in this plan.");
-  return {resources,warnings,source:"terraform-plan-json"};
+  if (resources.length > 0 && links.length === 0) warnings.push("No dependency connections could be reconstructed from the plan configuration references.");
+  return {resources,links,warnings,source:"terraform-plan-json"};
 }

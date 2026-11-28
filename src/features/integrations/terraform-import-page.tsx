@@ -23,17 +23,20 @@ export function TerraformImportPage(){
   if(!result||result.resources.length===0)return;
   setTopology(current=>{
    const used=new Set(current.resources.map(resource=>resource.id));
+   const idMap=new Map<string,string>();
    const imported=result.resources.map((resource,index)=>{
     const base=resource.id;
     let id=base;
     let suffix=2;
     while(used.has(id)){id=base+"-"+suffix;suffix+=1;}
     used.add(id);
+    idMap.set(resource.id,id);
     return {...resource,id,x:120+(index%4)*210,y:120+Math.floor(index/4)*150};
    });
-   return {...current,resources:[...current.resources,...imported],updatedAt:new Date().toISOString()};
+   const importedLinks=result.links.flatMap(link=>{const source=idMap.get(link.source);const target=idMap.get(link.target);return source&&target?[{...link,id:"imported-"+link.id,source,target}]:[];});
+   return {...current,resources:[...current.resources,...imported],links:[...current.links,...importedLinks],updatedAt:new Date().toISOString()};
   });
-  setImportNotice(result.resources.length+" resources added to the active workspace topology.");
+  setImportNotice(result.resources.length+" resources and "+result.links.length+" dependency connections added to the active workspace topology.");
  }
  return <div className="page"><Link href="/integrations" className="muted" style={{fontSize:11}}><ArrowLeft size={12} style={{verticalAlign:"middle"}}/> Back to integrations</Link>
  <PageHeader eyebrow="Import / infrastructure as code" title="Terraform plan import" description="Convert a Terraform show -json plan into a reviewable infrastructure resource model." action={<span className="tag">Static analysis only</span>}/>
@@ -45,6 +48,6 @@ export function TerraformImportPage(){
  {result&&<section className="card" style={{marginTop:16}}><div className="section-row"><div><div className="card-title">Import preview</div><div className="card-sub">Review the extracted resources before adding them to a project.</div></div><span className="status">{result.resources.length} resources parsed</span></div>
  {result.resources.length>0?<table className="table"><thead><tr><th>Resource</th><th>Kind</th><th>Region</th><th>CIDR</th><th>Terraform address</th></tr></thead><tbody>{result.resources.map(r=><tr key={r.id}><td>{r.name}</td><td>{r.kind}</td><td>{r.region}</td><td>{r.cidr??"—"}</td><td>{r.metadata?.terraformAddress}</td></tr>)}</tbody></table>:<div className="empty">No supported resources found.</div>}
  {result.warnings.map(w=><div className="card-sub" key={w} style={{color:"#e7bc79",marginTop:8}}>• {w}</div>)}
- <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:12,marginTop:16}}><div className="card-sub">Resources are added to the active local workspace model. Terraform dependencies and edge reconstruction are not inferred yet.</div><button className="btn btn-primary" disabled={result.resources.length===0} onClick={addToWorkspace}><Plus size={13}/> Add to workspace</button></div></section>}
+ <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:12,marginTop:16}}><div className="card-sub">Resources are added to the active local workspace model. Dependency edges are reconstructed where Terraform configuration references identify imported resources.</div><button className="btn btn-primary" disabled={result.resources.length===0} onClick={addToWorkspace}><Plus size={13}/> Add to workspace</button></div></section>}
  </div>;
 }

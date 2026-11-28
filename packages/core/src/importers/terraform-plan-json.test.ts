@@ -24,4 +24,34 @@ describe("Terraform plan JSON importer",()=>{
     expect(()=>importTerraformPlanJson("{")).toThrow("valid JSON");
     expect(()=>importTerraformPlanJson("{}")).toThrow("resource_changes");
   });
+
+  it("reconstructs dependency edges from Terraform configuration references",()=>{
+    const result=importTerraformPlanJson(JSON.stringify({
+      resource_changes:[
+        {address:"aws_vpc.main",type:"aws_vpc",change:{actions:["create"],after:{cidr_block:"10.0.0.0/16",region:"eu-west-1"}}},
+        {address:"aws_subnet.public",type:"aws_subnet",change:{actions:["create"],after:{cidr_block:"10.0.1.0/24",region:"eu-west-1"}}}
+      ],
+      configuration:{root_module:{resources:[
+        {address:"aws_vpc.main",expressions:{cidr_block:{constant_value:"10.0.0.0/16"}}},
+        {address:"aws_subnet.public",expressions:{vpc_id:{references:["aws_vpc.main.id"]}}}
+      ]}}
+    }));
+    expect(result.links).toHaveLength(1);
+    expect(result.links[0].source).toBe(result.resources[0].id);
+    expect(result.links[0].target).toBe(result.resources[1].id);
+    expect(result.links[0].protocol).toBe("DEPENDS_ON");
+  });
+  it("walks nested Terraform modules when reconstructing dependencies",()=>{
+    const result=importTerraformPlanJson(JSON.stringify({
+      resource_changes:[
+        {address:"aws_vpc.main",type:"aws_vpc",change:{actions:["create"],after:{}}},
+        {address:"module.app.aws_instance.api",type:"aws_instance",change:{actions:["create"],after:{}}}
+      ],
+      configuration:{root_module:{
+        resources:[{address:"aws_vpc.main",expressions:{}}],
+        child_modules:[{resources:[{address:"module.app.aws_instance.api",expressions:{vpc_id:{references:["aws_vpc.main.id"]}}}]}]
+      }}
+    }));
+    expect(result.links).toHaveLength(1);
+  });
 });
