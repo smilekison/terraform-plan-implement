@@ -35,13 +35,12 @@ export function TopologyEditorPage(){
  const [notice,setNotice]=useState("");
  const importInput=useRef<HTMLInputElement>(null);
  const [editorReady,setEditorReady]=useState(false);
- const hydratedTopologyRef=useRef<string | null>(null);
+ const hasHydratedTopologyRef=useRef(false);
  useEffect(()=>{
   if(!topologyHydrated)return;
   const initialTopology = topology;
-  const hydrationKey = initialTopology.id + ":" + initialTopology.updatedAt;
-  if (hydratedTopologyRef.current === hydrationKey) return;
-  hydratedTopologyRef.current = hydrationKey;
+  if (hasHydratedTopologyRef.current) return;
+  hasHydratedTopologyRef.current = true;
   setNodes(initialTopology.resources.map(resource=>({
    id:resource.id,position:{x:resource.x,y:resource.y},
    data:{label:resource.name,kind:resource.kind,status:resource.status,region:resource.region,cidr:resource.cidr},
