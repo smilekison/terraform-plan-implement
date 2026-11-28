@@ -1,0 +1,1 @@
+import {EnvironmentsPage} from "@/features/environments/environments-page";export default function Page(){return <EnvironmentsPage/>;}
