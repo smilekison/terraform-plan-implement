@@ -9,6 +9,7 @@ import { Database, Globe, Network, Plus, Router, Server, Shield, Workflow } from
 import { PageHeader } from "@/components/ui/page-header";
 import { downloadJson } from "@/lib/files/download-json";
 import { demoTopology } from "@core/fixtures/demo-topology";
+import { useTopologyModel } from "@/features/topology/model/use-topology-model";
 import { validateTopology } from "@core/topology/validate";
 import type { InfrastructureResource, ResourceKind, Topology } from "@core/domain";
 
@@ -26,6 +27,7 @@ const initialNodes:Node<ResourceNodeData>[] = demoTopology.resources.map(r=>({
 const initialEdges:Edge[] = demoTopology.links.map(l=>({id:l.id,source:l.source,target:l.target,label:l.protocol,animated:true,style:{stroke:"#80e0c1",strokeWidth:1.6},labelStyle:{fill:"#aab8ca",fontSize:10}}));
 
 export function TopologyEditorPage(){
+ const [topology,setTopology,topologyHydrated]=useTopologyModel();
  const [nodes,setNodes,onNodesChange]=useNodesState(initialNodes);
  const [edges,setEdges,onEdgesChange]=useEdgesState(initialEdges);
  const [selected,setSelected]=useState<string|null>(null);
@@ -39,7 +41,7 @@ export function TopologyEditorPage(){
  } as InfrastructureResource)),links:edges.map(e=>({id:e.id,source:e.source,target:e.target,protocol:typeof e.label==="string"?e.label:"TCP"}))}),[nodes,edges]);
  const issues=useMemo(()=>validateTopology(model),[model]);
  const addResource=(kind:ResourceKind)=>{
-  const id=kind+"-"+(nodes.length+1);
+  const id=kind+"-"+(typeof crypto!=="undefined"&&"randomUUID" in crypto?crypto.randomUUID():Date.now().toString(36));
   const item=palette.find(p=>p.kind===kind)!;
   setNodes(current=>[...current,{id,position:{x:180+(current.length%4)*55,y:90+(current.length%3)*90},data:{label:item.label+" "+(current.length+1),kind,status:"healthy",region:"eu-west-1"},style:{background:"#142234",border:"1px solid #38506a",borderRadius:10,color:"#e9eef7",padding:12,minWidth:145,fontSize:12}}]);
   setNotice(item.label+" added to the canvas. Connect it to another resource to extend the model.");
