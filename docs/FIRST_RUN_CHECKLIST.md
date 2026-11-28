@@ -5,13 +5,16 @@
 1. Install Node.js 22.12+ and npm 10+.
 2. Run `npm install`.
 3. Start with `npm run dev` and open `http://localhost:3000`.
-4. Use **Getting started** to open the sample topology and explore the model.
-5. Run a baseline simulation and inspect the validation findings and event trace.
-6. Explore Network Explorer, Policy Lab and Subnet Planner.
-7. Open Terraform import, upload a compatible Terraform plan JSON file and review the mapping before importing.
-8. Export the topology and verify an import round trip.
+4. Create or select a project and choose an environment from the global workspace header.
+5. Open the topology editor, add resources, connect them, and save the model in browser storage.
+6. Run a baseline simulation and inspect the findings and event timeline.
+7. Create a failure scenario and run it against the selected topology.
+8. Open Insights to review real recorded-run totals and download a text evidence report.
+9. Use Settings to export a JSON workspace backup before resetting local data.
+10. Explore Network Explorer, Policy Lab, and Subnet Planner.
+11. Import a compatible Terraform plan JSON file and review the resource mapping before importing.
 
-## Automated release checks
+## Automated quality checks
 
 ```bash
 npm run lint -- --max-warnings=0
@@ -22,8 +25,10 @@ docker build -t infrasim:local .
 docker run --rm -p 3000:3000 infrasim:local
 ```
 
-GitHub Actions runs production dependency audit, lint, typecheck, unit tests, production build, Docker image build and an HTTP health smoke test.
+GitHub Actions runs production dependency audit, lint, typecheck, unit tests, production build, Docker image build, and an HTTP health smoke test.
 
-## Scope and safety
+## Release scope and safety
 
-The current app is a local simulation workspace. Terraform JSON is parsed as data; it is never executed. Local simulation does not mutate real infrastructure. Projects, topology, policy profiles and run history are browser-local, not backed up or synchronised across devices. Do not add cloud credentials until a read-only connector with tenant isolation, credential isolation and audit logging has shipped.
+This release is a local simulation workspace. Terraform JSON is parsed as data; it is never executed. Local simulation does not mutate real infrastructure. CPU, memory, request and latency charts are deterministic synthetic samples, not observed metrics. Projects and environments are saved locally, but they currently share the same topology model. There is no account login, server-side persistence, live cloud discovery, compliance attestation, or team sharing. Export a workspace JSON backup to keep a copy; the guided restore workflow is still outstanding.
+
+Do not add provider credentials until a read-only connector with credential isolation, scoped authorization, audit logging and an explicit user consent model has shipped.
