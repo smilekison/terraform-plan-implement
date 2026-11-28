@@ -21,7 +21,7 @@ export interface NetworkAclRule {
 }
 export interface NetworkAcl { id: string; ingress: NetworkAclRule[]; egress: NetworkAclRule[]; }
 export interface SecurityGroupRule {
-  action: NetworkAction;
+  action: "allow";
   protocol: NetworkProtocol | "all";
   cidr: string;
   portRange?: PortRange;
