@@ -1,2 +1,2 @@
-import { TopologyPage } from "@/features/topology/topology-page";
-export default function Page(){return <TopologyPage/>;}
+import { TopologyPage } from "@/features/topology";
+export default function Page() { return <TopologyPage />; }

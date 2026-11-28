@@ -1,1 +1,2 @@
-import {TopologyEditorPage} from "@/features/topology/topology-editor-page";export default function Page(){return <TopologyEditorPage/>;}
+import { TopologyEditorPage } from "@/features/topology";
+export default function Page() { return <TopologyEditorPage />; }
