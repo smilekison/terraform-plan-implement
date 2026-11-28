@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { Activity, ArrowLeft, CheckCircle2, Play, ShieldCheck, Zap, SkipBack, SkipForward } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
-import { useTopologyModel } from "@/features/topology/model/use-topology-model";
+import { useTopologyModel } from "@/features/topology";
 import { runSimulation } from "@core/simulation/run";
 import { runScenario } from "@core/scenarios/runner";
 import { scenarios } from "@/lib/demo-data";
