@@ -38,3 +38,25 @@ The topology editor stores its current graph in browser local storage. Project, 
 ## Production integration roadmap
 
 Cloud provider access must be implemented as a separate connector boundary with short-lived credentials, explicit external IDs, read-only defaults, and auditable scopes. AutoDeploy remains optional and must integrate through a versioned external API or plugin contract.
+
+## Application feature layout
+
+A feature is a vertical slice of one user capability. Route files under `src/app` stay intentionally thin and import a public feature entry point. Feature-owned components and state live with the feature; cross-feature primitives live under `src/components` and `src/lib`.
+
+Recommended module shape:
+
+```text
+src/features/<feature>/
+  components/       # Feature-only React components
+  model/            # State hooks, selectors, view models
+  services/         # App orchestration and adapters
+  schemas/          # Runtime validation at feature boundaries
+  types/            # Feature-specific TypeScript types
+  index.ts          # Explicit public exports
+```
+
+Not every feature needs every directory. Avoid empty folders and avoid creating abstractions for one-off code. Keep the domain engine under `packages/core` and framework adapters in `src`.
+
+## Shared topology workspace
+
+`src/features/topology/model/use-topology-model.ts` is the local-first persistence adapter for the active topology. The editor writes the canonical model; the 3D renderer and simulation configuration read it. The key is versioned so a future migration can safely evolve the browser storage contract. This adapter is an application concern and is intentionally outside `packages/core`.

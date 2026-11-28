@@ -15,7 +15,7 @@ InfraSim is a standalone-first infrastructure design and simulation workspace. I
 - Interactive 3D topology view using React Three Fiber and Drei.
 - Safe static Terraform plan JSON importer for supported AWS resource types; no Terraform commands or providers are executed.
 - Versioned API routes for health, OpenAPI, topology validation, simulation, scenario execution, and reachability.
-- Browser-local persistence for topology edits, projects, environments, scenarios, simulation history, and workspace name.
+- Browser-local persistence for the canonical topology model, projects, environments, scenarios, simulation history, and workspace name. The 2D editor, 3D renderer, and simulation runner share that topology model.
 - Demo infrastructure topology and scenario fixtures.
 - Unit tests for topology validation and simulation output.
 - Docker production container.
