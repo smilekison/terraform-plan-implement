@@ -1,6 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import { Download, Save, Trash2 } from "lucide-react";
+import { usePersistentState } from "@/lib/storage/use-persistent-state";
+import { downloadJson } from "@/lib/files/download-json";
 import { ArrowRight, CheckCircle2, CircleAlert, RotateCcw, ShieldCheck, Terminal } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { evaluateNetworkPolicy, type NetworkPolicySet, type NetworkProtocol, type NetworkPolicyResult } from "@core/network/policies";
@@ -27,6 +30,7 @@ const demoPolicy:NetworkPolicySet={
  ],egress:[]}
 };
 const pretty=(value:unknown)=>JSON.stringify(value,null,2);
+interface SavedPolicyProfile { id:string; name:string; policies:NetworkPolicySet; updatedAt:string; }
 
 export function NetworkPolicyLabPage(){
  const [sourceIp,setSourceIp]=useState("10.0.1.10");
@@ -36,6 +40,8 @@ export function NetworkPolicyLabPage(){
  const [policyJson,setPolicyJson]=useState(pretty(demoPolicy));
  const [result,setResult]=useState<NetworkPolicyResult|null>(null);
  const [error,setError]=useState("");
+ const [profileName,setProfileName]=useState("Production web tier");
+ const [profiles,setProfiles]=usePersistentState<SavedPolicyProfile[]>("infrasim-network-policy-profiles-v1",[]);
  function evaluate(){
   setError("");
   let parsedJson:unknown;
@@ -47,6 +53,19 @@ export function NetworkPolicyLabPage(){
   setResult(evaluated);
  }
  function reset(){setPolicyJson(pretty(demoPolicy));setResult(null);setError("");}
+ function saveProfile(){
+  let candidate:unknown;
+  try{candidate=JSON.parse(policyJson);}catch{setError("Fix the policy JSON before saving this profile.");return;}
+  const parsed=NetworkPolicySetSchema.safeParse(candidate);
+  if(!parsed.success){setError(parsed.error.issues.slice(0,4).map(issue=>issue.path.join(".")+": "+issue.message).join("\\n"));return;}
+  if(!profileName.trim()){setError("Enter a name for this policy profile.");return;}
+  const id=profileName.trim().toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
+  const profile={id,name:profileName.trim(),policies:parsed.data,updatedAt:new Date().toISOString()};
+  setProfiles(current=>[...current.filter(item=>item.id!==id),profile]);
+  setError("");
+ }
+ function loadProfile(profile:SavedPolicyProfile){setProfileName(profile.name);setPolicyJson(pretty(profile.policies));setResult(null);setError("");}
+
  return <div className="page">
   <PageHeader eyebrow="Engineering / network security" title="Network Policy Lab" description="Trace a new IPv4 connection through route selection, ordered network ACLs and stateful security-group permissions." action={<span className="tag">Deterministic policy engine</span>}/>
   <div className="two-col">
@@ -89,6 +108,19 @@ export function NetworkPolicyLabPage(){
   </div>
   <section className="card" style={{marginTop:15}}>
    <div className="section-row"><div><div className="card-title">Policy configuration</div><div className="card-sub">Edit route table, source/destination ACLs and security groups as JSON</div></div><span className="tag">Validated before execution</span></div>
+   <div className="two-col" style={{marginBottom:14,alignItems:"end"}}>
+    <div><label className="field-label" htmlFor="policy-profile-name">Profile name</label><input id="policy-profile-name" className="field" value={profileName} onChange={event=>setProfileName(event.target.value)} /></div>
+    <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
+     <button className="btn btn-primary" onClick={saveProfile}><Save size={13}/> Save profile</button>
+     <button className="btn" onClick={()=>downloadJson(JSON.parse(policyJson),"infrasim-network-policy.json")}><Download size={13}/> Export JSON</button>
+    </div>
+   </div>
+   {profiles.length>0&&<div className="mini-list" style={{marginBottom:16}}>
+    {profiles.map(profile=><div className="mini-row" key={profile.id}>
+     <div><div className="mini-main">{profile.name}</div><div className="mini-meta">Saved {new Date(profile.updatedAt).toLocaleString()}</div></div>
+     <div style={{display:"flex",gap:7}}><button className="btn" onClick={()=>loadProfile(profile)}>Load</button><button className="btn" aria-label={"Delete "+profile.name} onClick={()=>setProfiles(current=>current.filter(item=>item.id!==profile.id))}><Trash2 size={13}/></button></div>
+    </div>)}
+   </div>}
    <label className="field-label" htmlFor="policy-json">Network policy set</label>
    <textarea id="policy-json" className="field" spellCheck={false} value={policyJson} onChange={event=>setPolicyJson(event.target.value)} style={{minHeight:380,fontFamily:"ui-monospace, SFMono-Regular, Menlo, monospace",fontSize:11,lineHeight:1.55,resize:"vertical"}} />
    <div className="card-sub" style={{marginTop:10}}>Evaluation order: longest-prefix route → source subnet egress ACL → source security-group egress → destination security-group ingress → destination subnet ingress ACL. NACL rules are evaluated by ascending rule number; unmatched traffic is denied.</div>
