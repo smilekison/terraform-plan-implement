@@ -1,39 +1,37 @@
 # Feature module conventions
 
-InfraSim is a modular monolith. Organise the application around product capabilities (vertical slices), not technical dumping grounds.
+InfraSim is a modular monolith organised around product capabilities (vertical slices).
 
 ## Dependency direction
 
-1. `src/app/**` owns URLs, metadata, loading/error boundaries and HTTP request/response wiring.
-2. A route imports a feature's public entry point.
-3. `src/features/<capability>/**` owns feature UI, state, forms, view models and orchestration.
-4. `src/components/ui/**` owns shared presentation primitives.
-5. `src/lib/**` owns app-wide browser adapters and utilities.
-6. `packages/core/**` owns framework-independent domain contracts and deterministic business rules.
+1. `src/app/**` owns URLs, route metadata and route boundaries.
+2. `src/features/<capability>/**` owns capability UI, forms, state, view models and orchestration.
+3. `src/components/ui/**` owns reusable presentation primitives; `src/components/layout/**` owns the shared application shell.
+4. `src/lib/**` owns browser adapters and application utilities.
+5. `packages/core/**` owns framework-independent contracts, schemas and deterministic business rules.
 
-## Recommended feature layout
+## Suggested feature layout
 
 ```text
 src/features/<feature>/
-  components/       # Feature-only React components
-  model/            # State hooks, selectors and view models
-  services/         # Application orchestration and adapters
-  schemas/          # Runtime validation at feature boundaries
+  components/       # Feature-only UI
+  model/            # State hooks and selectors
+  services/         # App orchestration and adapters
+  schemas/          # Boundary validation
   types/            # Feature contracts
-  index.ts          # Explicit public exports
+  index.ts          # Public exports
 ```
 
-Create directories only when they contain real files. Small features may keep a few files at their root until internal grouping is justified.
+Only introduce directories that contain real modules. Small features may stay flat until their size warrants grouping.
 
-## Engineering rules
+## Required practices
 
-- Keep route files thin; never implement a complete page inside a route.
+- Route files remain thin and compose feature exports.
 - Keep React, Next.js, browser APIs and provider SDKs out of `packages/core`.
-- Import core functionality through `@core/*`; import application modules through `@/*`.
-- Prefer named exports and explicit feature public APIs.
 - Validate JSON, URL parameters, local storage and imported files at trust boundaries.
-- Give user actions visible pending, success, empty and error states.
-- Version persisted browser keys. Add a migration when changing a stored contract.
-- Label synthetic metrics and local simulations as synthetic/local.
-- Put non-trivial domain rules in core and cover them with focused unit tests.
-- Every route should have appropriate loading, error and not-found experiences.
+- Prefer named exports and public feature entry points.
+- Provide visible loading, empty, success and error states for user actions.
+- Version persisted browser keys; use explicit migrations when data contracts change.
+- Mark simulated values and sample content as local/synthetic rather than production telemetry.
+- Non-trivial domain rules belong in core and need focused tests.
+- Avoid circular imports between feature modules.

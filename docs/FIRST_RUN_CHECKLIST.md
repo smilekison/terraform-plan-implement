@@ -1,17 +1,17 @@
 # First-run and release checklist
 
-## Local first run
+## Try InfraSim locally
 
-- [ ] Install Node.js 22.12+ and npm 10+.
-- [ ] Run `npm install`.
-- [ ] Run `npm run dev` and open `http://localhost:3000`.
-- [ ] Inspect the sample topology and its resources.
-- [ ] Run a baseline simulation and inspect findings/event replay.
-- [ ] Explore Network Explorer, Policy Lab and Subnet Planner.
-- [ ] Import a known Terraform plan JSON file and review findings before adding it to the active topology.
-- [ ] Export the topology JSON and confirm it can be imported again.
+1. Install Node.js 22.12+ and npm 10+.
+2. Run `npm install`.
+3. Start with `npm run dev` and open `http://localhost:3000`.
+4. Use **Getting started** to open the sample topology and explore the model.
+5. Run a baseline simulation and inspect the validation findings and event trace.
+6. Explore Network Explorer, Policy Lab and Subnet Planner.
+7. Open Terraform import, upload a compatible Terraform plan JSON file and review the mapping before importing.
+8. Export the topology and verify an import round trip.
 
-## Automated quality gate
+## Automated release checks
 
 ```bash
 npm run lint -- --max-warnings=0
@@ -22,12 +22,8 @@ docker build -t infrasim:local .
 docker run --rm -p 3000:3000 infrasim:local
 ```
 
-GitHub Actions runs dependency audit, lint, typecheck, unit tests, production build, Docker build and an HTTP health smoke test.
+GitHub Actions runs production dependency audit, lint, typecheck, unit tests, production build, Docker image build and an HTTP health smoke test.
 
-## Deployment safety
+## Scope and safety
 
-- Use Node.js 22.12+.
-- Set `NODE_ENV=production`; do not put secrets in image layers.
-- Terminate TLS at a trusted ingress and restrict deployment access.
-- Do not configure cloud credentials until the read-only connector and credential-isolation milestones exist.
-- Current projects, topology and simulation history are browser-local; do not promise server backups or collaboration.
+The current app is a local simulation workspace. Terraform JSON is parsed as data; it is never executed. Local simulation does not mutate real infrastructure. Projects, topology, policy profiles and run history are browser-local, not backed up or synchronised across devices. Do not add cloud credentials until a read-only connector with tenant isolation, credential isolation and audit logging has shipped.
