@@ -14,7 +14,7 @@ function ResourceMesh({resource,position,selected,onSelect}:{resource:Infrastruc
 }
 function Scene({selected,onSelect}:{selected:string|null;onSelect:(id:string)=>void}){
  const points=useMemo(()=>demoTopology.links.map(link=>{const from=positions[link.source]??[0,0,0];const to=positions[link.target]??[0,0,0];return {id:link.id,from:new THREE.Vector3(from[0],from[1],from[2]),to:new THREE.Vector3(to[0],to[1],to[2])};}),[]);
- return <><color attach="background" args={["#0b121d"]}/><ambientLight intensity={1.1}/><directionalLight position={[4,7,5]} intensity={2} castShadow/><Grid args={[30,30]} cellColor="#25374a" sectionColor="#3b536b" fadeDistance={24} infiniteGrid position={[0,-3.1,0]}/>{points.map(p=><Line key={p.id} points={[p.from,p.to]} color="#80e0c1" lineWidth={1.5} transparent opacity={.75}/>)}
+ return <><color attach="background" args={["#0b121d"]}/><ambientLight intensity={1.1}/><directionalLight position={[4,7,5]} intensity={2} castShadow/><Grid cellSize={1} cellThickness={0.5} sectionSize={5} sectionThickness={1} cellColor="#25374a" sectionColor="#3b536b" fadeDistance={24} infiniteGrid position={[0,-3.1,0]}/>{points.map(p=><Line key={p.id} points={[p.from,p.to]} color="#80e0c1" lineWidth={1.5} transparent opacity={.75}/>)}
  {demoTopology.resources.map(r=><ResourceMesh key={r.id} resource={r} position={positions[r.id]??[0,0,0]} selected={selected===r.id} onSelect={()=>onSelect(r.id)}/>)}
  <OrbitControls makeDefault enableDamping minDistance={5} maxDistance={20}/></>;
 }
