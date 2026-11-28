@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { Download, Plus, Trash2 } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { estimateInfrastructureCost, type CostLineItem } from "@core/cost/cost-model";
+import { serializeCostEstimateCsv } from "@core/cost/cost-csv";
 import { downloadJson } from "@/lib/files/download-json";
 
 const initialItems:CostLineItem[]=[
@@ -30,6 +31,7 @@ export function CostModelPage(){
   setItems(current=>[...current,{id:"cost-"+Date.now(),name:name.trim(),category:category.trim(),quantity:parsedQuantity,unitRate:parsedRate,interval,usageFactor:1}]);setError("");setName("New cost item");
  }
  const exportModel=()=>{if(estimate)downloadJson({input:{currency,monthlyHours:Number(monthlyHours),items},estimate},"infrasim-cost-estimate.json");};
+ const exportCsv=()=>{if(estimate){const blob=new Blob([serializeCostEstimateCsv(estimate)],{type:"text/csv;charset=utf-8"});const url=URL.createObjectURL(blob);const anchor=document.createElement("a");anchor.href=url;anchor.download="infrasim-cost-estimate.csv";anchor.click();URL.revokeObjectURL(url);}};
  return <div className="page">
   <PageHeader eyebrow="Planning / financial modelling" title="Infrastructure Cost Model" description="Build transparent monthly and annual infrastructure estimates using your own unit rates and usage assumptions." action={<span className="tag">User-supplied rates</span>}/>
   <div className="stat-grid">
@@ -46,7 +48,7 @@ export function CostModelPage(){
    </div>
   </section>
   <section className="card" style={{marginTop:15}}>
-   <div className="section-row"><div><div className="card-title">Cost line items</div><div className="card-sub">Rates are assumptions supplied by you, not live provider quotes</div></div>{estimate&&<button className="btn" onClick={exportModel}><Download size={13}/> Export model</button>}</div>
+   <div className="section-row"><div><div className="card-title">Cost line items</div><div className="card-sub">Rates are assumptions supplied by you, not live provider quotes</div></div>{estimate&&<div style={{display:"flex",gap:8}}><button className="btn" onClick={exportCsv}><Download size={13}/> Export CSV</button><button className="btn" onClick={exportModel}><Download size={13}/> Export JSON</button></div>}</div>
    <div style={{overflowX:"auto"}}><table className="table"><thead><tr><th>Resource</th><th>Category</th><th>Quantity</th><th>Unit rate</th><th>Interval</th><th>Monthly equivalent</th><th></th></tr></thead><tbody>
     {items.map(item=><tr key={item.id}><td><strong>{item.name}</strong></td><td>{item.category}</td><td>{item.quantity}</td><td>{money(item.unitRate,currency)}</td><td>{item.interval}</td><td>{estimate?money(estimate.items.find(line=>line.id===item.id)?.monthlyCost??0,currency):"—"}</td><td><button className="btn" aria-label={"Remove "+item.name} onClick={()=>setItems(current=>current.filter(line=>line.id!==item.id))}><Trash2 size={13}/></button></td></tr>)}
    </tbody></table></div>
