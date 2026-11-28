@@ -19,7 +19,7 @@ const palette: {kind:ResourceKind;label:string;icon:typeof Network}[] = [
   {kind:"database",label:"Database",icon:Database},{kind:"firewall",label:"Firewall",icon:Shield},
   {kind:"subnet",label:"Subnet",icon:Network}
 ];
-const initialNodes:Node<ResourceNodeData>[] = demoTopology.resources.map((r,i)=>({
+const initialNodes:Node<ResourceNodeData>[] = demoTopology.resources.map(r=>({
   id:r.id, position:{x:r.x*1.05,y:r.y*0.85}, data:{label:r.name,kind:r.kind,status:r.status,region:r.region},
   style:{background:"#142234",border:"1px solid #38506a",borderRadius:10,color:"#e9eef7",padding:12,minWidth:145,fontSize:12}
 }));
@@ -34,7 +34,7 @@ export function TopologyEditorPage(){
  useEffect(()=>{try{const raw=window.localStorage.getItem("infrasim-topology-editor-v1");if(raw){const saved=JSON.parse(raw) as {nodes?:Node<ResourceNodeData>[];edges?:Edge[]};if(Array.isArray(saved.nodes)&&Array.isArray(saved.edges)){setNodes(saved.nodes);setEdges(saved.edges);}}}catch{window.localStorage.removeItem("infrasim-topology-editor-v1");}finally{setHydrated(true);}},[setNodes,setEdges]);
  useEffect(()=>{if(hydrated)window.localStorage.setItem("infrasim-topology-editor-v1",JSON.stringify({nodes,edges}));},[nodes,edges,hydrated]);
  const onConnect=useCallback((connection:Connection)=>setEdges(current=>addEdge({...connection,animated:true,style:{stroke:"#80e0c1",strokeWidth:1.6}},current)),[setEdges]);
- const model=useMemo<Topology>(()=>({...demoTopology,resources:nodes.map((n,i)=>({
+ const model=useMemo<Topology>(()=>({...demoTopology,resources:nodes.map(n=>({
    id:n.id,name:n.data.label,kind:n.data.kind,region:n.data.region,status:"healthy",x:n.position.x,y:n.position.y
  } as InfrastructureResource)),links:edges.map(e=>({id:e.id,source:e.source,target:e.target,protocol:typeof e.label==="string"?e.label:"TCP"}))}),[nodes,edges]);
  const issues=useMemo(()=>validateTopology(model),[model]);
