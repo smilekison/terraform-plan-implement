@@ -17,11 +17,22 @@ export function runScenario(topology:Topology,scenario:Scenario):SimulationResul
  } else if(scenario.id==="nat-outage"){
   const nat=clone.resources.filter(resource=>resource.kind==="gateway"&&resource.name.toLowerCase().includes("nat"));
   events.push({id:"scenario-nat",timestamp:0,type:nat.length?"warning":"error",title:"NAT gateway outage scenario",detail:nat.length?"NAT gateway resources identified for outage testing.":"No NAT gateway is modelled; private subnet egress cannot be validated."});
+ } else if (scenario.action === "increase-latency") {
+  events.push({id:"scenario-custom-latency",timestamp:0,type:"warning",title:"Custom latency fault injected",detail:"Synthetic latency metrics will be increased for this scenario."});
+ } else if (scenario.action === "fail-resource" || scenario.action === "degrade-resource") {
+  const target = clone.resources.find(resource => resource.id === scenario.targetResourceId);
+  if (!target) {
+   events.push({id:"scenario-custom-target-missing",timestamp:0,type:"error",title:"Scenario target not found",detail:"Choose a resource that exists in the active topology before running this scenario."});
+  } else {
+   const nextStatus = scenario.action === "fail-resource" ? "failed" as const : "warning" as const;
+   clone.resources = clone.resources.map(resource => resource.id === target.id ? {...resource,status:nextStatus} : resource);
+   events.push({id:"scenario-custom-resource-fault",timestamp:0,type:nextStatus === "failed" ? "error" : "warning",title:scenario.action === "fail-resource" ? "Resource failure injected" : "Resource degradation injected",detail:target.name + " is marked " + nextStatus + " for this simulation.",resourceId:target.id});
+  }
  } else {
   events.push({id:"scenario-generic",timestamp:0,type:"info",title:"Scenario profile applied",detail:scenario.description});
  }
  const result=runSimulation(clone);
- if(scenario.id==="database-latency")result.metrics=result.metrics.map(metric=>({...metric,latency:metric.latency*2}));
+ if(scenario.id==="database-latency" || scenario.action==="increase-latency"){const multiplier=scenario.id==="database-latency"?2:1.5;result.metrics=result.metrics.map(metric=>({...metric,latency:Math.round(metric.latency*multiplier)}));}
  result.events=[...events,...result.events.map(event=>({...event,timestamp:event.timestamp+events.length*100}))];
  result.durationMs+=events.length*100;
  return result;
