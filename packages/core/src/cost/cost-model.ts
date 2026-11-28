@@ -14,7 +14,8 @@ export function estimateInfrastructureCost(input:CostEstimateInput):CostEstimate
  if(input.items.length>MAX_ITEMS)throw new RangeError("A cost model can contain at most 1000 line items.");
  const ids=new Set<string>();
  let recurringMonthly=0,oneTime=0;
- const byCategory:Record<string,number>={};\n const oneTimeByCategory:Record<string,number>={};
+ const byCategory:Record<string,number>={};
+ const oneTimeByCategory:Record<string,number>={};
  const items=input.items.map(item=>{
   if(!item.id.trim()||!item.name.trim())throw new RangeError("Every cost line item needs an ID and name.");
   if(ids.has(item.id))throw new RangeError("Cost line item IDs must be unique.");
@@ -27,7 +28,8 @@ export function estimateInfrastructureCost(input:CostEstimateInput):CostEstimate
   const annualCost=item.interval==="one-time"?0:monthlyCost*12;
   if(monthlyCost>MAX_AMOUNT||annualCost>MAX_AMOUNT)throw new RangeError("Calculated line item exceeds the supported amount.");
   if(item.interval==="one-time")oneTime+=base;else recurringMonthly+=monthlyCost;
-  if(item.interval==="one-time")oneTimeByCategory[item.category]=(oneTimeByCategory[item.category]??0)+base;\n  else byCategory[item.category]=(byCategory[item.category]??0)+monthlyCost;
+  if(item.interval==="one-time")oneTimeByCategory[item.category]=(oneTimeByCategory[item.category]??0)+base;
+  else byCategory[item.category]=(byCategory[item.category]??0)+monthlyCost;
   return {...item,monthlyCost,annualCost};
  });
  const annualRecurring=recurringMonthly*12;
