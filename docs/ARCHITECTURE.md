@@ -25,7 +25,7 @@ InfraSim starts as a modular monolith. The Next.js web application hosts route h
 
 ## Current execution semantics
 
-Terraform plan import currently maps supported resource objects into the active topology, but does not reconstruct dependency edges or provider-specific routing/security semantics. The current engine performs logical graph checks. It does not implement AWS route-table evaluation, security-group state tracking, NACL ordering, packet-level simulation, TCP state machines, or live cloud observation. Scenario profiles are deterministic approximations and are labelled as such in the UI. Simulation output includes a step-through event trace and synthetic latency/utilisation metrics for visual review. No Terraform command is invoked and no infrastructure is mutated.
+Terraform plan import maps supported resource objects and reconstructs dependency edges from explicit configuration references when both endpoints are supported and present in the plan. It does not infer provider-specific routing/security semantics. The current engine performs logical graph checks. It does not implement AWS route-table evaluation, security-group state tracking, NACL ordering, packet-level simulation, TCP state machines, or live cloud observation. Scenario profiles are deterministic approximations and are labelled as such in the UI. Simulation output includes a step-through event trace and synthetic latency/utilisation metrics for visual review. No Terraform command is invoked and no infrastructure is mutated.
 
 ## API boundary
 
@@ -59,4 +59,4 @@ Not every feature needs every directory. Avoid empty folders and avoid creating 
 
 ## Shared topology workspace
 
-`src/features/topology/model/use-topology-model.ts` is the local-first persistence adapter for the active topology. The editor writes the canonical model; the 3D renderer and simulation configuration read it. The key is versioned so a future migration can safely evolve the browser storage contract. This adapter is an application concern and is intentionally outside `packages/core`.
+`src/features/topology/model/use-topology-model.ts` is the local-first persistence adapter for the active topology. The editor writes the canonical model; the 3D renderer, network path explorer, Terraform import flow, dashboard, and simulation configuration read or update it. The key is versioned so a future migration can safely evolve the browser storage contract. This adapter is an application concern and is intentionally outside `packages/core`.
