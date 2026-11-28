@@ -16,7 +16,7 @@ InfraSim starts as a modular monolith. The Next.js web application hosts route h
 
 - `domain.ts`: infrastructure, scenario, event, metric, and result types.
 - `topology/`: graph integrity and model validation.
-- `network/`: directed logical reachability and IPv4 CIDR parsing, containment, and overlap utilities.
+- `network/`: directed logical reachability, IPv4 CIDR parsing/containment/overlap, explainable route-table selection, ordered stateless network ACL evaluation, stateful security-group permission checks, and bounded subnet planning.
 - `simulation/`: deterministic logical simulation and event generation.
 - `scenarios/`: controlled logical fault profiles.
 - `importers/`: static Terraform plan JSON parsing.
@@ -25,15 +25,15 @@ InfraSim starts as a modular monolith. The Next.js web application hosts route h
 
 ## Current execution semantics
 
-Terraform plan import maps supported resource objects and reconstructs dependency edges from explicit configuration references when both endpoints are supported and present in the plan. It does not infer provider-specific routing/security semantics. The current engine performs logical graph checks. It does not implement AWS route-table evaluation, security-group state tracking, NACL ordering, packet-level simulation, TCP state machines, or live cloud observation. Scenario profiles are deterministic approximations and are labelled as such in the UI. Simulation output includes a step-through event trace and synthetic latency/utilisation metrics for visual review. No Terraform command is invoked and no infrastructure is mutated.
+Terraform plan import maps supported resource objects and reconstructs dependency edges from explicit configuration references when both endpoints are supported and present in the plan. It does not infer provider-specific routing/security semantics. The network policy evaluator models longest-prefix IPv4 route selection, blackhole targets, ordered network ACL rules and allow-only security-group rules for new TCP, UDP or ICMP connections. It checks source egress and destination ingress controls and emits an ordered explanation trace. It does not emulate packet transmission, NAT translation, ephemeral return-port state, IPv6, ICMP type/code, provider control planes or live cloud observation. The subnet planner computes aligned child CIDRs and host capacity with an allocation cap. Scenario profiles are deterministic approximations and are labelled as such in the UI. Simulation output includes a step-through event trace and synthetic latency/utilisation metrics for visual review. No Terraform command is invoked and no infrastructure is mutated.
 
 ## API boundary
 
-All API endpoints validate payloads before invoking core logic. The v1 API currently exposes health, OpenAPI, topology validation, logical simulation, scenario execution, and network reachability.
+All API endpoints validate payloads before invoking core logic. The v1 API currently exposes health, OpenAPI, topology validation, logical simulation, scenario execution, network reachability, network policy evaluation, and bounded subnet planning.
 
 ## Persistence roadmap
 
-The topology editor stores its current graph in schema-validated browser local storage. The 2D editor, 3D renderer, Terraform import flow, and simulation runner share the active topology. Project, environment, scenario, and simulation history data remain browser-local/demo data. Before multi-user production use, add PostgreSQL persistence, tenant isolation, authentication, RBAC, audit events, and background workers.
+The topology editor stores its current graph in schema-validated browser local storage. Network policy profiles are also saved in browser local storage and can be imported or exported as JSON. The 2D editor, 3D renderer, Terraform import flow, and simulation runner share the active topology. Project, environment, scenario, and simulation history data remain browser-local/demo data. Before multi-user production use, add PostgreSQL persistence, tenant isolation, authentication, RBAC, audit events, and background workers.
 
 ## Production integration roadmap
 
@@ -41,7 +41,7 @@ Cloud provider access must be implemented as a separate connector boundary with 
 
 ## Application feature layout
 
-A feature is a vertical slice of one user capability. Route files under `src/app` stay intentionally thin and import a public feature entry point. Feature-owned components and state live with the feature; cross-feature primitives live under `src/components` and `src/lib`.
+A feature is a vertical slice of one user capability. Route files under `src/app` stay intentionally thin and import a public feature entry point. Network exploration, network policy evaluation and subnet planning are grouped together under `src/features/network`, not mixed into topology editor components. Feature-owned components and state live with the feature; cross-feature primitives live under `src/components` and `src/lib`.
 
 Recommended module shape:
 
@@ -56,6 +56,10 @@ src/features/<feature>/
 ```
 
 Not every feature needs every directory. Avoid empty folders and avoid creating abstractions for one-off code. Keep the domain engine under `packages/core` and framework adapters in `src`.
+
+## Network engineering workspace
+
+Network-specific UI lives under `src/features/network/`; topology editing and 3D rendering remain under `src/features/topology/`. Both feature areas consume the pure network/domain engines under `packages/core/src/network/`. Route handlers validate JSON with Zod at the boundary and call the same core functions as the local UI.
 
 ## Shared topology workspace
 
