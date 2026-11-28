@@ -7,7 +7,7 @@ import {initialProjects} from "@/features/projects/project-data";
 import {initialEnvironments} from "@/features/environments/environment-data";
 import type {Project} from "@/features/projects/types";
 export function WorkspaceHeader({mobileOpen,onToggleNavigation}:{mobileOpen:boolean;onToggleNavigation:()=>void}){
- const [projects,setProjects]=usePersistentState<Project[]>(WORKSPACE_KEYS.projects,initialProjects,isProjectList);
+ const [projects]=usePersistentState<Project[]>(WORKSPACE_KEYS.projects,initialProjects,isProjectList);
  const [environments]=usePersistentState<WorkspaceEnvironment[]>(WORKSPACE_KEYS.environments,initialEnvironments,isEnvironmentList);
  const [activeProject,setActiveProject]=usePersistentState<string>(WORKSPACE_KEYS.activeProject,"");
  const [activeEnvironment,setActiveEnvironment]=usePersistentState<string>(WORKSPACE_KEYS.activeEnvironment,"environment-production");
