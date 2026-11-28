@@ -7,7 +7,7 @@ export function runScenario(topology:Topology,scenario:Scenario):SimulationResul
  const events:SimulationEvent[]=[];
  if(scenario.id==="az-failure"){
   const zone=clone.resources.find(resource=>resource.zone)?.zone;
-  if(zone){clone.resources=clone.resources.map(resource=>resource.zone===zone?{...resource,status:"failed"}:resource);events.push({id:"scenario-az-failure",timestamp:0,type:"error",title:"Availability zone failure injected",detail:"Resources in "+zone+" are marked unavailable for this simulation."});}
+  if(zone){clone.resources=clone.resources.map(resource=>resource.zone===zone?{...resource,status:"failed" as const}:resource);events.push({id:"scenario-az-failure",timestamp:0,type:"error",title:"Availability zone failure injected",detail:"Resources in "+zone+" are marked unavailable for this simulation."});}
   else events.push({id:"scenario-az-no-zone",timestamp:0,type:"warning",title:"No availability zone metadata",detail:"The topology has no zone labels, so no resources could be failed."});
  } else if(scenario.id==="database-latency"){
   events.push({id:"scenario-db-latency",timestamp:0,type:"warning",title:"Database latency increased",detail:"Logical latency metrics are amplified to model a database slowdown."});
