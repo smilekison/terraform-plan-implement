@@ -48,7 +48,7 @@ export function TopologyEditorPage(){
   setTopology(current=>({...current,
    resources:nodes.map(node=>{
     const previous=current.resources.find(resource=>resource.id===node.id);
-    return {...previous,id:node.id,name:node.data.label,kind:node.data.kind,region:node.data.region,status:node.data.status as InfrastructureResource["status"],cidr:node.data.cidr,x:node.position.x,y:node.position.y};
+    return {...(previous??{}),id:node.id,name:node.data.label,kind:node.data.kind,region:node.data.region,status:node.data.status as InfrastructureResource["status"],cidr:node.data.cidr,x:node.position.x,y:node.position.y};
    }),
    links:edges.map(edge=>({id:edge.id,source:edge.source,target:edge.target,protocol:typeof edge.label==="string"?edge.label:"TCP"}))
   }));
