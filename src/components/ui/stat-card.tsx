@@ -1,0 +1,2 @@
+import type { LucideIcon } from "lucide-react";
+export function StatCard({label,value,detail,icon:Icon,trend}:{label:string;value:string;detail:string;icon:LucideIcon;trend?:string}){return <div className="card"><div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}><span className="muted" style={{fontSize:11}}>{label}</span><Icon size={17} color="#80e0c1"/></div><div className="stat-value">{value}</div><div className="stat-foot">{trend&&<span style={{color:"#80e0c1",marginRight:5}}>{trend}</span>}{detail}</div></div>}
