@@ -151,6 +151,7 @@ const server = createServer(async (req, res) => {
   if (req.method === "POST" && url.pathname === "/v1/workspaces") {
    const body = await readBody(req);
    await getWorkspace(body.workspaceId);
+   await recordEvent("workspace.connected", body.workspaceId, "Workspace connected");
    return send(res, 201, { workspaceId: body.workspaceId, ready: true, files: await listFiles(body.workspaceId) }, origin);
   }
   if (req.method === "GET" && url.pathname === "/v1/audit") {
@@ -162,7 +163,20 @@ const server = createServer(async (req, res) => {
    const registered = await Promise.all([...workspaces.keys()].map(async id => ({ id, files: await listFiles(id), plan: plans.get(id) ? { sha256: plans.get(id).sha256, mode: plans.get(id).mode, createdAt: plans.get(id).createdAt } : null })));
    return send(res, 200, { workspaces: registered }, origin);
   }
-  const fileMatch = url.pathname.match(/^\/v1\/workspaces\/([a-zA-Z0-9_-]{1,64})\/files$/);
+  const fileContentMatch = url.pathname.match(/^\/v1\/workspaces\/([a-zA-Z0-9_-]{1,64})\/files\/([^/]+)$/);
+   if (fileContentMatch && req.method === "GET") {
+    const workspaceId = fileContentMatch[1];
+    const name = decodeURIComponent(fileContentMatch[2]);
+    if (!fileOk(name)) return send(res, 400, { error: "Only named Terraform .tf files can be read" }, origin);
+    const cwd = await getWorkspace(workspaceId);
+    const target = join(cwd, name);
+    const entry = await lstat(target).catch(() => null);
+    if (!entry) return send(res, 404, { error: "Terraform file not found" }, origin);
+    if (entry.isSymbolicLink() || !entry.isFile()) return send(res, 409, { error: "Target is not a regular file" }, origin);
+    if (entry.size > 1024 * 1024) return send(res, 413, { error: "Terraform file exceeds 1 MB" }, origin);
+    return send(res, 200, { name, content: await readFile(target, "utf8"), size: entry.size }, origin);
+   }
+   const fileMatch = url.pathname.match(/^\/v1\/workspaces\/([a-zA-Z0-9_-]{1,64})\/files$/);
   if (fileMatch && req.method === "GET") return send(res, 200, { files: await listFiles(fileMatch[1]) }, origin);
   if (fileMatch && req.method === "POST") {
    const body = await readBody(req, 1024 * 1024 + 2048);
