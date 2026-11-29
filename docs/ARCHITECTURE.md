@@ -44,3 +44,14 @@ InfraSim's intended advantage is explainability through a shared infrastructure 
 
 ## Production roadmap
 Before multi-user production use, implement server persistence, authentication, tenant isolation, RBAC and immutable audit events. Cloud connectors must start read-only, use OIDC/AssumeRole with external IDs and short-lived credentials, and record account/region provenance. Any write operation requires isolated workers, scoped approval, policy gates, audit trails and blast-radius summaries. AutoDeploy remains optional and should integrate through a versioned adapter contract.
+
+
+## Phase F/G operational boundaries
+
+The local execution UI and localhost agent form an intentionally separate execution boundary. The browser may submit constrained workspace files and allowlisted job requests; only the agent process invokes Terraform. The browser token is transient in memory. The agent binds to loopback and is not an internet-facing service.
+
+State inspection is a read-only browser file operation. It parses user-selected Terraform state JSON, computes SHA-256, and can compare it with an independently trusted digest. It does not retrieve, back up, restore or mutate remote backend state. State JSON may contain sensitive values and must be handled as a secret.
+
+Execution history can reconstruct lifecycle metadata from the local JSONL operational log after restart. This log is bounded and best-effort, not immutable or tamper-proof. Command output is intentionally not persisted in recovered job entries. A recovered interrupted job must be reconciled with the backend before retrying.
+
+The product's differentiator is explainable infrastructure: topology, Terraform resource addresses, plan actions, policy findings, drift evidence, network reachability and scenario output should share resource identity and provenance. Mark local estimates and synthetic metrics explicitly; do not imply live cloud discovery.
