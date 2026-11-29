@@ -38,10 +38,11 @@ const ACTIONS = [
  { id: "show", label: "terraform show -json", detail: "Inspect the exact saved plan artifact" },
  { id: "apply", label: "terraform apply", detail: "Apply only the reviewed saved plan" },
  { id: "destroy-plan", label: "terraform plan -destroy", detail: "Generate a separately reviewed destruction plan" },
+ { id: "show-destroy", label: "terraform show -json (destroy)", detail: "Inspect the exact destroy plan" },
  { id: "apply-destroy", label: "terraform apply (destroy plan)", detail: "Apply only the explicitly approved destroy plan" }
 ];
 const workspaceId = "infrasim-default";
-type ActionId = "fmt" | "init" | "validate" | "plan" | "show" | "apply" | "destroy-plan" | "apply-destroy";
+type ActionId = "fmt" | "init" | "validate" | "plan" | "show" | "apply" | "destroy-plan" | "show-destroy" | "apply-destroy";
 
 export function TerraformExecutionPage() {
  const [token, setToken] = useState("");
@@ -116,7 +117,7 @@ export function TerraformExecutionPage() {
       setPlanMode(action === "destroy-plan" ? "destroy" : "normal");
       setPlan(null); setPolicyResult(null); setApproval(false); setDestroyApproval(false);
      }
-     if (action === "show") {
+     if (action === "show" || action === "show-destroy") {
       try {
        const parsed = JSON.parse(current.output) as Record<string, unknown>;
        setPlan(parsed);
@@ -143,8 +144,10 @@ export function TerraformExecutionPage() {
  }, { add: 0, destroy: 0, update: 0, replace: 0 });
  const canValidate = completed.includes("init");
  const canPlan = completed.includes("validate");
- const canShow = !!planSha && (completed.includes("plan") || completed.includes("destroy-plan"));
- const canApply = !!plan && !!planSha && (planMode === "normal" ? completed.includes("show") : completed.includes("destroy-plan")) && !!policyResult?.allowed;
+ const canShow = !!planSha && completed.includes("plan");
+ const canShowDestroy = !!planSha && completed.includes("destroy-plan");
+ const canApply = !!plan && !!planSha && planMode === "normal" && completed.includes("show") && !!policyResult?.allowed;
+ const canApplyDestroy = !!plan && !!planSha && planMode === "destroy" && completed.includes("show-destroy") && !!policyResult?.allowed;
 
  return <div className="page">
   <PageHeader eyebrow="Engineering / Terraform" title="Terraform execution" description="Run real Terraform commands through a localhost agent, inspect the saved plan, then approve an explicit apply." action={<span className="tag">Local execution · Preview</span>} />
@@ -170,7 +173,7 @@ export function TerraformExecutionPage() {
     <section className="card">
      <div className="section-row"><div><div className="card-title">Execution pipeline</div><div className="card-sub">Prerequisites are enforced by both the UI and local agent.</div></div><Terminal size={17} color="#80e0c1"/></div>
      <div style={{ display: "grid", gap: 8 }}>
-      {ACTIONS.map(item=>{const done=completed.includes(item.id as ActionId);const current=activeAction===item.id && busy;const allowed=item.id==="fmt" || item.id==="init" ? true : item.id==="validate" ? canValidate : item.id==="plan" || item.id==="destroy-plan" ? canPlan : item.id==="show" ? canShow && planMode==="normal" : item.id==="apply" ? canApply && planMode==="normal" : item.id==="apply-destroy" ? canApply && planMode==="destroy" : false;return <div key={item.id} style={{ display:"flex",alignItems:"center",gap:10,padding:"10px",border:"1px solid #263648",borderRadius:9,background:current?"#18283a":"#101923" }}><div style={{color:done?"#80e0c1":current?"#79a9ff":"#617187"}}>{done?<CircleCheck size={17}/>:current?<LoaderCircle size={17}/>:<Circle size={17}/>}</div><div style={{flex:1,minWidth:0}}><div style={{fontSize:11,fontWeight:700}}>{item.label}</div><div className="card-sub">{item.detail}</div></div><button className="btn" disabled={!connected || busy || !allowed} onClick={()=>item.id==="show"?runAction("show",planSha):item.id==="apply"?setApproval(true):item.id==="apply-destroy"?setDestroyApproval(true):runAction(item.id as ActionId)}>{item.id==="apply"||item.id==="apply-destroy"?"Review":item.id==="show"?"Inspect":item.id==="fmt"?"Check formatting":item.id==="init"?"Run init":item.id==="validate"?"Validate":item.id==="destroy-plan"?"Plan destroy":"Create plan"}</button></div>})}
+      {ACTIONS.map(item=>{const done=completed.includes(item.id as ActionId);const current=activeAction===item.id && busy;const allowed=item.id==="fmt" || item.id==="init" ? true : item.id==="validate" ? canValidate : item.id==="plan" || item.id==="destroy-plan" ? canPlan : item.id==="show" ? canShow && planMode==="normal" : item.id==="show-destroy" ? canShowDestroy && planMode==="destroy" : item.id==="apply" ? canApply : item.id==="apply-destroy" ? canApplyDestroy : false;return <div key={item.id} style={{ display:"flex",alignItems:"center",gap:10,padding:"10px",border:"1px solid #263648",borderRadius:9,background:current?"#18283a":"#101923" }}><div style={{color:done?"#80e0c1":current?"#79a9ff":"#617187"}}>{done?<CircleCheck size={17}/>:current?<LoaderCircle size={17}/>:<Circle size={17}/>}</div><div style={{flex:1,minWidth:0}}><div style={{fontSize:11,fontWeight:700}}>{item.label}</div><div className="card-sub">{item.detail}</div></div><button className="btn" disabled={!connected || busy || !allowed} onClick={()=>item.id==="show"||item.id==="show-destroy"?runAction(item.id as ActionId,planSha):item.id==="apply"?setApproval(true):item.id==="apply-destroy"?setDestroyApproval(true):runAction(item.id as ActionId)}>{item.id==="apply"||item.id==="apply-destroy"?"Review":item.id==="show"||item.id==="show-destroy"?"Inspect":item.id==="fmt"?"Check formatting":item.id==="init"?"Run init":item.id==="validate"?"Validate":item.id==="destroy-plan"?"Plan destroy":"Create plan"}</button></div>})}
      </div>
      <div className="card-sub" style={{ marginTop: 12, lineHeight: 1.6 }}>Editing and saving configuration invalidates the current plan and resets prerequisite completion. Apply always uses the exact saved plan artifact, not a fresh implicit plan.</div>
     </section>
@@ -196,7 +199,7 @@ export function TerraformExecutionPage() {
      <label style={{display:"flex",gap:9,alignItems:"center",fontSize:10,marginTop:14}}><input type="checkbox" checked={approval} onChange={e=>setApproval(e.target.checked)}/> I reviewed the resources, actions, account, and region in this exact plan.</label>
     </section>}
     {approval && canApply && <div className="card" style={{borderColor:"#795c34"}}><div style={{fontSize:12,fontWeight:700,color:"#efc17c"}}>Final apply confirmation</div><div className="card-sub" style={{lineHeight:1.6,marginTop:7}}>Applying changes real infrastructure and may incur charges or cause downtime. Confirm the AWS account, permissions, region, and plan before proceeding.</div><div style={{display:"flex",gap:8,marginTop:12}}><button className="btn btn-primary" onClick={()=>runAction("apply",planSha,true)} disabled={!approval || busy || planMode!=="normal"}>Apply reviewed plan</button><button className="btn" onClick={()=>setApproval(false)}>Cancel</button></div></div>}
-    {destroyApproval && canApply && <div className="card" style={{borderColor:"#8a4a42"}}>
+    {destroyApproval && canApplyDestroy && <div className="card" style={{borderColor:"#8a4a42"}}>
      <div style={{fontSize:12,fontWeight:700,color:"#f0a99a"}}>Destructive apply confirmation</div>
      <div className="card-sub" style={{lineHeight:1.6,marginTop:7}}>This applies a separately generated Terraform destroy plan. It will permanently remove infrastructure resources and may cause data loss or downtime. Confirm every target before proceeding.</div>
      <label style={{display:"flex",gap:9,alignItems:"center",fontSize:10,marginTop:12}}><input type="checkbox" checked={destroyApproval} onChange={event=>setDestroyApproval(event.target.checked)}/> I explicitly approve destruction of the resources listed in this destroy plan.</label>
