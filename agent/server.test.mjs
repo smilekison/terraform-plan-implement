@@ -31,6 +31,10 @@ async function withAgent(run, delayMs = 0) {
 
 test("health is public; workspace APIs require bearer auth; only safe Terraform files can be written", async () => withAgent(async ({ base, root, headers }) => {
  assert.equal((await fetch(base + "/v1/workspaces")).status, 401);
+ const health = await (await fetch(base + "/health")).json();
+ assert.equal(health.version, 3);
+ assert.equal(health.capabilities.applyReviewedPlan, true);
+ assert.equal(health.capabilities.cancellation, false);
  const created = await fetch(base + "/v1/workspaces", { method: "POST", headers, body: JSON.stringify({ workspaceId: "test-workspace" }) });
  assert.equal(created.status, 201);
  const saved = await fetch(base + "/v1/workspaces/test-workspace/files", { method: "POST", headers, body: JSON.stringify({ name: "main.tf", content: 'terraform { required_version = ">= 1.5.0" }\n' }) });
@@ -120,3 +124,10 @@ test("workspace files are locked while a Terraform job is running", async () => 
  const saved = await fetch(base + "/v1/workspaces/locked-workspace/files", { method: "POST", headers, body: JSON.stringify({ name: "main.tf", content: 'terraform { required_version = ">= 1.5.0" }' }) });
  assert.equal(saved.status, 200);
 }, 500));
+
+
+test("unsupported agent operations fail closed with an explicit capability error", async () => withAgent(async ({ base, headers }) => {
+ const response = await fetch(base + "/v1/jobs", { method: "POST", headers, body: JSON.stringify({ workspaceId: "capability-check", action: "cancel" }) });
+ assert.equal(response.status, 400);
+ assert.match((await response.json()).error, /not allowlisted/i);
+}));
