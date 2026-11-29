@@ -13,12 +13,13 @@
 9. Create a scenario targeting a resource in this project, run it, then switch projects and confirm the scenario library is separate.
 10. Open the cost model, enter your own rates, and confirm the saved assumptions are isolated by project.
 11. Save an approved drift baseline, change the topology and compare it against the saved baseline.
-12. Open **Terraform execution**. Install Terraform locally, start `npm run agent` in a second terminal, copy the bearer token, choose a workspace ID, and connect. Run **Check Terraform installation** and confirm the reported version before proceeding. Review `main.tf` before saving it to the local agent workspace.
-13. Run `terraform fmt -check`, `terraform init`, `terraform validate`, and `terraform plan` in order. The editor indicates unsaved changes; saves are guarded by a workspace revision and reject stale writes. The agent stores the binary plan and returns its SHA-256. Use **Inspect** to review the exact saved plan JSON and resource actions. Check the account, region, resource addresses, replacements/deletions and policy findings.
-14. For a non-production test environment only, tick the review acknowledgement and complete the final apply confirmation. Destroy uses a separate destroy plan and explicit destructive confirmation. Never use production credentials for the first run.
-15. Alternatively, generate Terraform plan JSON with `terraform show -json plan.out`, upload it to **Terraform import**, and review resource mapping before adding anything to the active project topology. This import route parses JSON only and does not execute Terraform.
-16. Open Insights for the project and export its evidence report.
-17. In Settings, export a workspace JSON backup, then restore it into the browser after confirming replacement. Verify multiple project topologies remain separate after restore.
+12. Open **Terraform execution**. Install Terraform locally, start `npm run agent` in a second terminal, copy the bearer token, choose a workspace ID, and connect. Run **Check Terraform installation** and confirm the reported version before proceeding.
+13. Review the starter `main.tf`: it uses the built-in `terraform_data` resource and changes local Terraform state only. It does not provision cloud infrastructure. Save it to the local agent workspace.
+14. Run `terraform fmt -check`, `terraform init`, `terraform validate`, and `terraform plan` in order. The editor indicates unsaved changes; saves are guarded by a workspace revision and reject stale writes. The agent stores the binary plan and returns its SHA-256. Use **Inspect** to review the exact saved plan JSON and resource actions. Check the account, region, resource addresses, replacements/deletions and policy findings.
+15. For the local-only `terraform_data` example, apply changes only the local state file. For any real provider, use a non-production test environment, tick the review acknowledgement and complete the final apply confirmation. Destroy uses a separate destroy plan and explicit destructive confirmation. Never use production credentials for the first run.
+16. Alternatively, generate Terraform plan JSON with `terraform show -json plan.out`, upload it to **Terraform import**, and review resource mapping before adding anything to the active project topology. This import route parses JSON only and does not execute Terraform.
+17. Open Insights for the project and export its evidence report.
+18. In Settings, export a workspace JSON backup, then restore it into the browser after confirming replacement. Verify multiple project topologies remain separate after restore.
 
 ## Real Terraform execution: safety verification
 
