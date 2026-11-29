@@ -4,7 +4,6 @@ import { createStateManifest, verifyStateBackup } from "./state-backup";
 const state = {
   version: 4,
   terraform_version: "1.9.8",
-  format_version: "1.0",
   serial: 3,
   lineage: "01234567-89ab-cdef-0123-456789abcdef",
   resources: [
@@ -12,14 +11,17 @@ const state = {
       mode: "managed",
       type: "aws_instance",
       name: "web",
-      provider: "provider[\"registry.terraform.io/hashicorp/aws\"]",
-      instances: [{ attributes: { id: "i-example" } }, { attributes: { id: "i-example-2" } }],
+      provider: 'provider["registry.terraform.io/hashicorp/aws"]',
+      instances: [
+        { index_key: 0, attributes: { id: "i-example" } },
+        { index_key: "blue", attributes: { id: "i-example-2" } },
+      ],
     },
     {
       mode: "data",
       type: "aws_ami",
       name: "base",
-      provider: "provider[\"registry.terraform.io/hashicorp/aws\"]",
+      provider: 'provider["registry.terraform.io/hashicorp/aws"]',
       instances: [{ attributes: { id: "ami-example" } }],
     },
   ],
@@ -27,12 +29,12 @@ const state = {
 const bytes = new TextEncoder().encode(JSON.stringify(state));
 
 describe("Terraform state backup validation", () => {
-  it("creates an inspection summary and verifies a SHA-256 manifest", async () => {
+  it("creates an inspection summary with true state schema version and indexed addresses", async () => {
     const manifest = await createStateManifest("terraform.tfstate.backup", bytes);
     expect(manifest.sha256).toHaveLength(64);
     expect(manifest.integrityVerified).toBe(false);
     expect(manifest.inspection).toMatchObject({
-      formatVersion: "1.0",
+      stateSchemaVersion: 4,
       terraformVersion: "1.9.8",
       lineage: state.lineage,
       serial: 3,
@@ -43,6 +45,11 @@ describe("Terraform state backup validation", () => {
       "aws_instance.web",
       "data.aws_ami.base",
     ]);
+    expect(manifest.inspection?.resources[0].instanceAddresses).toEqual([
+      "aws_instance.web[0]",
+      'aws_instance.web["blue"]',
+    ]);
+    expect(manifest.inspection?.resources[1].instanceAddresses).toEqual(["data.aws_ami.base"]);
     const verified = await verifyStateBackup(manifest.filename, bytes, manifest.sha256);
     expect(verified.bytes).toBe(bytes.length);
     expect(verified.integrityVerified).toBe(true);
