@@ -1,51 +1,42 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Check, Circle, CircleCheck, Copy, FileCode2, LoaderCircle, Save, ShieldCheck, Terminal, Wifi, WifiOff } from "lucide-react";
+import { AlertTriangle, Check } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
-import { AgentError, AGENT_URL, createAgentClient, type AgentFile, type AgentJob } from "./agent-client";
+import { AgentError, AGENT_URL, createAgentClient, type AgentFile, type AgentJob, type AgentCapabilities } from "./agent-client";
 import { defaultPlanPolicies, evaluateTerraformPlan, type PolicyResult } from "@core/governance/plan-policy";
 import { appendAuditEvent } from "@/lib/audit/audit-log";
 import { loadPlanPolicies } from "@/lib/governance/policy-store";
 import { buildSupportDiagnostics } from "./support-diagnostics";
-
-const STARTER = `terraform {
-  required_version = ">= 1.5.0"
-}
-
-# Start with a provider-neutral configuration.
-# Add a required_providers block and provider configuration only after
-# choosing the cloud account and region you intend to use.
-# No resources are created by this starter configuration.
-`;
-const ACTIONS = [
- { id: "fmt", label: "terraform fmt -check", detail: "Check HCL formatting" },
- { id: "init", label: "terraform init", detail: "Download and lock provider dependencies" },
- { id: "validate", label: "terraform validate", detail: "Check syntax and provider schema" },
- { id: "plan", label: "terraform plan", detail: "Calculate proposed infrastructure changes" },
- { id: "show", label: "terraform show -json", detail: "Inspect the exact saved plan artifact" },
- { id: "apply", label: "terraform apply", detail: "Apply only the reviewed saved plan" },
- { id: "destroy-plan", label: "terraform plan -destroy", detail: "Generate a separately reviewed destruction plan" },
- { id: "show-destroy", label: "terraform show -json (destroy)", detail: "Inspect the exact destroy plan" },
- { id: "apply-destroy", label: "terraform apply (destroy plan)", detail: "Apply only the explicitly approved destroy plan" }
-];
-const DEFAULT_WORKSPACE_ID = "infrasim-default";
-const WORKSPACE_ID_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/;
-type ActionId = "fmt" | "init" | "validate" | "plan" | "show" | "apply" | "destroy-plan" | "show-destroy" | "apply-destroy";
-
+import {
+  DEFAULT_WORKSPACE_ID,
+  STARTER_CONFIGURATION,
+  WORKSPACE_ID_PATTERN,
+  type TerraformTerraformActionId,
+  type TerraformPlanMode,
+} from "./model";
+import {
+  AgentConnectionPanel,
+  ExecutionPreflightNotice,
+  ExecutionSafetyNotice,
+  TerraformExecutionPipeline,
+  TerraformFileEditor,
+  TerraformJobHistory,
+  TerraformPlanReview,
+} from "./components";
 export function TerraformExecutionPage() {
  const [token, setToken] = useState("");
  const [workspaceId, setWorkspaceId] = useState(DEFAULT_WORKSPACE_ID);
  const [workspaceInput, setWorkspaceInput] = useState(DEFAULT_WORKSPACE_ID);
  const [tokenInput, setTokenInput] = useState("");
  const [connected, setConnected] = useState(false);
- const [agentCapabilities, setAgentCapabilities] = useState<import("./agent-client").AgentCapabilities | null>(null);
+ const [agentCapabilities, setAgentCapabilities] = useState<AgentCapabilities | null>(null);
  const [terraformVersion, setTerraformVersion] = useState<string | null>(null);
  const [checkingTerraform, setCheckingTerraform] = useState(false);
  const [connecting, setConnecting] = useState(false);
  const [message, setMessage] = useState("");
  const [error, setError] = useState("");
- const [source, setSource] = useState(STARTER);
+ const [source, setSource] = useState(STARTER_CONFIGURATION);
  const [activeFile, setActiveFile] = useState("main.tf");
  const [newFileName, setNewFileName] = useState("");
  const [workspaceRevision, setWorkspaceRevision] = useState<number | null>(null);
@@ -58,7 +49,7 @@ export function TerraformExecutionPage() {
  const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
  const [plan, setPlan] = useState<Record<string, unknown> | null>(null);
  const [planSha, setPlanSha] = useState("");
- const [planMode, setPlanMode] = useState<"normal" | "destroy">("normal");
+ const [planMode, setPlanMode] = useState<TerraformPlanMode>("normal");
  const [policyResult, setPolicyResult] = useState<PolicyResult | null>(null);
  const [policies, setPolicies] = useState(defaultPlanPolicies);
  useEffect(() => { setPolicies(loadPlanPolicies()); }, []);
@@ -322,7 +313,148 @@ export function TerraformExecutionPage() {
   setMessage("Privacy-filtered support bundle downloaded. Terraform source, credentials, plans, state and command output were excluded.");
  }, [connected, workspaceId, agentCapabilities, workspaceRevision, files, recentJobs, busy, activeAction]);
 
+ const disconnect = useCallback(() => {
+  if (pollRef.current) clearTimeout(pollRef.current);
+  pollRef.current = null;
+  setBusy(false);
+  setConnected(false);
+  setToken("");
+  setTokenInput("");
+  setActiveJobId(null);
+  setFiles([]);
+  setRecentJobs([]);
+  setJob(null);
+  setPlan(null);
+  setPlanSha("");
+  setPlanMode("normal");
+  setPolicyResult(null);
+  setCompleted([]);
+  setApproval(false);
+  setDestroyApproval(false);
+  setDestroyConfirmOpen(false);
+ }, []);
+
+ const handleSourceChange = useCallback((value: string) => {
+  setSource(value);
+  setSourceDirty(true);
+ }, []);
+
+ const handleResetSample = useCallback(() => {
+  setSource(activeFile === "main.tf" ? STARTER_CONFIGURATION : "# " + activeFile + "\\n");
+  setSourceDirty(true);
+ }, [activeFile]);
+
+ const handleCopySource = useCallback(() => {
+  void navigator.clipboard?.writeText(source);
+ }, [source]);
+
  return <div className="page">
+  <PageHeader
+   eyebrow="Engineering / Terraform"
+   title="Terraform execution"
+   description="Build a Terraform workspace, run the real CLI locally, inspect every proposed change, then explicitly approve a saved plan."
+   action={<span className="tag">Local execution · Preview</span>}
+  />
+  <ExecutionPreflightNotice />
+  <AgentConnectionPanel
+   connected={connected}
+   connecting={connecting}
+   checkingTerraform={checkingTerraform}
+   terraformVersion={terraformVersion}
+   agentCapabilities={agentCapabilities}
+   workspaceId={workspaceId}
+   workspaceInput={workspaceInput}
+   tokenInput={tokenInput}
+   agentUrl={AGENT_URL}
+   onWorkspaceInputChange={setWorkspaceInput}
+   onTokenInputChange={setTokenInput}
+   onConnect={candidate => void connect(candidate)}
+   onDisconnect={disconnect}
+   onSave={() => void save()}
+   onCheckTerraform={() => void checkTerraform()}
+  />
+  {error && (
+   <div className="card" role="alert" style={{ marginBottom: 14, borderColor: "#70423d", color: "#f0a99a", fontSize: 11 }}>
+    <AlertTriangle size={14} style={{ verticalAlign: "middle" }} /> {error}
+   </div>
+  )}
+  {message && (
+   <div className="card" role="status" style={{ marginBottom: 14, color: "#80e0c1", fontSize: 11 }}>
+    <Check size={14} style={{ verticalAlign: "middle" }} /> {message}
+   </div>
+  )}
+  <div className="two-col" style={{ alignItems: "start" }}>
+   <TerraformFileEditor
+    connected={connected}
+    busy={busy}
+    loadingFile={loadingFile}
+    sourceDirty={sourceDirty}
+    files={files}
+    activeFile={activeFile}
+    source={source}
+    newFileName={newFileName}
+    onSelectFile={name => void selectFile(name)}
+    onRefresh={() => void refreshWorkspace()}
+    onCopy={handleCopySource}
+    onReset={handleResetSample}
+    onSourceChange={handleSourceChange}
+    onSave={() => connected ? void save() : void connect(tokenInput)}
+    onNewFileNameChange={setNewFileName}
+    onAddFile={() => void addFile()}
+   />
+   <div style={{ display: "grid", gap: 14 }}>
+    <TerraformExecutionPipeline
+     connected={connected}
+     busy={busy}
+     activeAction={activeAction}
+     completed={completed}
+     planSha={planSha}
+     planMode={planMode}
+     canValidate={canValidate}
+     canPlan={canPlan}
+     canShow={canShow}
+     canShowDestroy={canShowDestroy}
+     canApply={canApply}
+     canApplyDestroy={canApplyDestroy}
+     onRunAction={(action, sha) => void runAction(action, sha)}
+     onRequestApply={() => setApproval(true)}
+     onRequestDestroy={() => setDestroyConfirmOpen(true)}
+    />
+    <TerraformJobHistory
+     recentJobs={recentJobs}
+     selectedJobId={selectedJobId}
+     job={job}
+     busy={busy}
+     activeJobId={activeJobId}
+     onSelectJob={setSelectedJobId}
+     onClearSelectedJob={() => setSelectedJobId(null)}
+     onCancelJob={() => void cancelActiveJob()}
+     onExportDiagnostics={exportDiagnostics}
+    />
+    <TerraformPlanReview
+     hasPlan={!!plan}
+     resources={resources}
+     counts={counts}
+     planMode={planMode}
+     planSha={planSha}
+     policyResult={policyResult}
+     approval={approval}
+     destroyConfirmOpen={destroyConfirmOpen}
+     destroyApproval={destroyApproval}
+     canApply={canApply}
+     canApplyDestroy={canApplyDestroy}
+     onApprovalChange={setApproval}
+     onDestroyApprovalChange={setDestroyApproval}
+     onApply={() => void runAction("apply", planSha, true)}
+     onCancelApply={() => setApproval(false)}
+     onApplyDestroy={() => void runAction("apply-destroy", planSha, true, true)}
+     onCancelDestroy={() => { setDestroyConfirmOpen(false); setDestroyApproval(false); }}
+    />
+   </div>
+  </div>
+  <ExecutionSafetyNotice />
+ </div>;
+}
   <PageHeader eyebrow="Engineering / Terraform" title="Terraform execution" description="Build a Terraform workspace, run the real CLI locally, inspect every proposed change, then explicitly approve a saved plan." action={<span className="tag">Local execution · Preview</span>} />
   <div className="card" style={{ marginBottom: 15, borderColor: "#604b2e" }}>
    <div className="section-row"><div><div className="card-title">Before you connect</div><div className="card-sub">Terraform runs on this computer using the credentials available to the local agent.</div></div><AlertTriangle size={18} color="#efc17c"/></div>
