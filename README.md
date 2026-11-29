@@ -72,7 +72,7 @@ For a hosted app, configure the local agent with its exact origin:
 INFRASIM_AGENT_ORIGINS="https://your-infrasim-domain.example" npm run agent
 ```
 
-Workflow: **Connect → edit/save main.tf → init → validate → plan → inspect show -json → acknowledge plan → confirm apply**. The agent binds approval to the exact binary plan SHA-256 and does not accept arbitrary commands or filesystem paths. Read [agent/README.md](agent/README.md) before using cloud credentials.
+Workflow: **Connect → edit/save main.tf → init → validate → plan → inspect show -json → acknowledge plan → confirm apply**. The agent binds approval to the exact binary plan SHA-256 and does not accept arbitrary commands or filesystem paths. It records local workspace and job lifecycle events in a permission-restricted JSONL audit file; this log is not tamper-proof. Read [agent/README.md](agent/README.md) before using cloud credentials.
 
 ## Quality commands
 

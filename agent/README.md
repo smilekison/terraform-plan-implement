@@ -50,8 +50,8 @@ All routes except `GET /health` require `Authorization: Bearer <token>`.
 - `GET /v1/workspaces` — list in-memory registered workspaces
 - `GET /v1/workspaces/:id/files` — list supported Terraform files
 - `POST /v1/workspaces/:id/files` — write a UTF-8 `.tf` file (simple filename only, 1 MB maximum)
-- `POST /v1/jobs` — start an allowlisted `fmt|init|validate|plan|show|apply|destroy-plan|apply-destroy` command
-- `GET /v1/jobs/:jobId` — retrieve status and capped output
+- `POST /v1/jobs` — start an allowlisted `fmt|init|validate|plan|show|apply|destroy-plan|show-destroy|apply-destroy` command
+- `GET /v1/jobs/:jobId` — retrieve status and capped output\n- `GET /v1/audit?workspaceId=<id>` — retrieve up to 2,000 recent local agent audit events (no Terraform source or command output)\n\nAgent audit events are appended to `~/.infrasim/agent-data/audit.jsonl` with owner-only file permissions. This is a local operational log, not a cryptographically immutable or multi-tenant audit service.
 
 The agent uses `spawn` with `shell: false`, has a 15-minute job timeout, caps output at 1 MB, permits only one running job per workspace, and exposes no arbitrary command or path input. File writes invalidate the saved plan hash.
 

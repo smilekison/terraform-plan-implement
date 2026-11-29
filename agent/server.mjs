@@ -1,7 +1,7 @@
 import { createServer } from "node:http";
 import { spawn } from "node:child_process";
 import { randomBytes, createHash, timingSafeEqual } from "node:crypto";
-import { mkdir, realpath, readFile, stat, writeFile, lstat, readdir } from "node:fs/promises";
+import { mkdir, realpath, readFile, stat, writeFile, lstat, readdir, appendFile, chmod } from "node:fs/promises";
 import { resolve, join, sep } from "node:path";
 import { homedir } from "node:os";
 
@@ -13,6 +13,22 @@ const jobs = new Map();
 const workspaces = new Map();
 const plans = new Map();
 const workspaceState = new Map();
+const auditDir = resolve(root, "..", "agent-data");
+const auditFile = join(auditDir, "audit.jsonl");
+const AUDIT_LIMIT = 2000;
+async function recordEvent(type, workspaceId, summary, metadata = {}) {
+ await mkdir(auditDir, { recursive: true, mode: 0o700 });
+ const event = { id: randomBytes(12).toString("hex"), type, workspaceId, summary: String(summary).slice(0, 240), occurredAt: new Date().toISOString(), metadata };
+ await appendFile(auditFile, JSON.stringify(event) + "\n", { encoding: "utf8", mode: 0o600 });
+ await chmod(auditFile, 0o600);
+ return event;
+}
+async function readEvents(workspaceId) {
+ const content = await readFile(auditFile, "utf8").catch(() => "");
+ return content.split("\n").filter(Boolean).slice(-AUDIT_LIMIT).flatMap(line => {
+  try { const event = JSON.parse(line); return !workspaceId || event.workspaceId === workspaceId ? [event] : []; } catch { return []; }
+ }).reverse();
+}
 const origins = new Set((process.env.INFRASIM_AGENT_ORIGINS || "http://localhost:3000,http://127.0.0.1:3000").split(",").map(x => x.trim()).filter(Boolean));
 const idOk = x => typeof x === "string" && /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/.test(x);
 const fileOk = x => typeof x === "string" && /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,99}\.tf$/.test(x) && !x.includes("..") && !x.startsWith(".");
@@ -56,10 +72,12 @@ function startJob(workspaceId, action) {
   plan: ["plan", "-input=false", "-no-color", "-lock-timeout=2m", "-detailed-exitcode", "-out=.infrasim/approved.tfplan"],
   "destroy-plan": ["plan", "-destroy", "-input=false", "-no-color", "-lock-timeout=2m", "-detailed-exitcode", "-out=.infrasim/destroy.tfplan"],
   show: ["show", "-json", ".infrasim/approved.tfplan"],
+  "show-destroy": ["show", "-json", ".infrasim/destroy.tfplan"],
   apply: ["apply", "-input=false", "-no-color", "-lock-timeout=2m", ".infrasim/approved.tfplan"],
   "apply-destroy": ["apply", "-input=false", "-no-color", "-lock-timeout=2m", ".infrasim/destroy.tfplan"]
  }[action];
  const job = { id, workspaceId, action, mode: ["destroy-plan", "show-destroy", "apply-destroy"].includes(action) ? "destroy" : "normal", revision, status: "running", startedAt: new Date().toISOString(), output: "", exitCode: null };
+ void recordEvent("terraform.job_started", workspaceId, `Started ${action}`, { jobId: id, action, mode: job.mode }).catch(() => {});
  jobs.set(id, job);
  const child = spawn(process.env.TERRAFORM_BINARY || "terraform", args, {
   cwd, shell: false, windowsHide: true,
@@ -135,7 +153,7 @@ const server = createServer(async (req, res) => {
    await getWorkspace(body.workspaceId);
    return send(res, 201, { workspaceId: body.workspaceId, ready: true, files: await listFiles(body.workspaceId) }, origin);
   }
-  if (req.method === "GET" && url.pathname === "/v1/workspaces") {
+  if (req.method === "GET" && url.pathname === "/v1/audit") {\n   const workspaceId = url.searchParams.get("workspaceId") || "";\n   if (workspaceId && !idOk(workspaceId)) return send(res, 400, { error: "Invalid workspace id" }, origin);\n   return send(res, 200, { events: await readEvents(workspaceId) }, origin);\n  }\n  if (req.method === "GET" && url.pathname === "/v1/workspaces") {
    const registered = await Promise.all([...workspaces.keys()].map(async id => ({ id, files: await listFiles(id), plan: plans.get(id) ? { sha256: plans.get(id).sha256, mode: plans.get(id).mode, createdAt: plans.get(id).createdAt } : null })));
    return send(res, 200, { workspaces: registered }, origin);
   }
@@ -151,6 +169,7 @@ const server = createServer(async (req, res) => {
    const prior = await lstat(target).catch(() => null);
    if (prior?.isSymbolicLink() || (prior && !prior.isFile())) return send(res, 409, { error: "Target is not a regular file" }, origin);
    await writeFile(target, body.content, { encoding: "utf8", mode: 0o600 });
+   void recordEvent("configuration.saved", fileMatch[1], `Saved ${body.name}`, { filename: body.name, bytes: Buffer.byteLength(body.content, "utf8") }).catch(() => {});
    const state = workspaceState.get(fileMatch[1]);
    state.revision += 1; state.init = false; state.validate = false;
    plans.delete(fileMatch[1]);

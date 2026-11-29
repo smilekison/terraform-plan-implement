@@ -45,3 +45,16 @@ test("destroy apply requires distinct approval and is not enabled by normal appl
  const ordinary = await fetch(base + "/v1/jobs", { method: "POST", headers, body: JSON.stringify({ workspaceId: "destroy-guard", action: "apply-destroy", planSha256: "0".repeat(64), approved: true }) });
  assert.equal(ordinary.status, 409);
 }));
+
+test("agent audit history is persisted locally and never includes Terraform source contents", async () => withAgent(async ({ base, headers }) => {
+ const created = await fetch(base + "/v1/workspaces", { method: "POST", headers, body: JSON.stringify({ workspaceId: "audit-test" }) });
+ assert.equal(created.status, 201);
+ const saved = await fetch(base + "/v1/workspaces/audit-test/files", { method: "POST", headers, body: JSON.stringify({ name: "main.tf", content: 'resource "null_resource" "example" {}' }) });
+ assert.equal(saved.status, 200);
+ const response = await fetch(base + "/v1/audit?workspaceId=audit-test", { headers });
+ assert.equal(response.status, 200);
+ const body = await response.json();
+ assert.ok(body.events.some(event => event.type === "workspace.connected"));
+ assert.ok(body.events.some(event => event.type === "configuration.saved" && event.metadata.filename === "main.tf"));
+ assert.equal(JSON.stringify(body.events).includes("null_resource"), false);
+}));
