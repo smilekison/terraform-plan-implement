@@ -91,7 +91,15 @@ export function generateAwsTerraform(topology:Topology):GeneratedTerraformBundle
    outputs.push("output \""+name+"_cache_address\" {\n  value = aws_elasticache_cluster."+name+".cache_nodes[0].address\n}");
   }
  }
- for(const loadBalancer of topology.resources.filter(resource=>resource.kind==="load-balancer")){\n  const lbName=ids.get(loadBalancer.id)!;\n  const targetName=lbName+"_tg";\n  for(const compute of byKind(topology,loadBalancer,"compute")){\n   const computeName=ids.get(compute.id);\n   if(computeName)resources.push(block("aws_lb_target_group_attachment",lbName+"_"+computeName,"target_group_arn = aws_lb_target_group."+targetName+".arn\\ntarget_id = aws_instance."+computeName+".id\\nport = 80"));\n  }\n }\n if(topology.resources.some(resource=>resource.kind==="gateway"))warnings.push("Internet gateways are generated, but route tables, route associations and NAT egress paths must be reviewed and configured separately.");\n if(!awsResources.length)warnings.push("The topology contains only conceptual internet resources; no AWS-managed resources can be generated.");
+ for(const loadBalancer of topology.resources.filter(resource=>resource.kind==="load-balancer")){
+  const lbName=ids.get(loadBalancer.id)!;
+  const targetName=lbName+"_tg";
+  for(const compute of byKind(topology,loadBalancer,"compute")){
+   const computeName=ids.get(compute.id);
+   if(computeName)resources.push(block("aws_lb_target_group_attachment",lbName+"_"+computeName,"target_group_arn = aws_lb_target_group."+targetName+".arn\\ntarget_id = aws_instance."+computeName+".id\\nport = 80"));
+  }
+ }
+ if(topology.resources.some(resource=>resource.kind==="gateway"))warnings.push("Internet gateways are generated, but route tables, route associations and NAT egress paths must be reviewed and configured separately.");
  const main=["terraform {","  required_version = \">= 1.5.0\"","  required_providers {","    aws = {","      source = \"hashicorp/aws\"","      version = \"~> 5.0\"","    }","  }","}","","provider \"aws\" {","  region = var.aws_region","}","", "# Generated from topology "+topology.id+". Review every assumption before applying.","",resources.join("\n")].join("\n");
  const variables=[variable("aws_region","string","AWS region for this deployment",false,quote(topology.resources[0]?.region||"eu-west-1")),...vars.values()].join("\n");
  const outputFile=outputs.length?outputs.join("\n\n")+"\n":"# No managed resource outputs were generated.\n";
