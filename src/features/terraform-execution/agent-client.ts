@@ -20,7 +20,8 @@ export function createAgentClient(token: string) {
   return body as T;
  }
  return {
-  terraformVersion: () => request<TerraformVersionResult>("/v1/terraform/version"),\n  health: async () => { const response = await fetch(AGENT_URL + "/health", { cache: "no-store", signal: AbortSignal.timeout(5000) }).catch(() => null); if (!response?.ok) throw new AgentError("Local agent is not reachable. Start it on this computer first."); return response.json() as Promise<AgentHealth>; },
+  terraformVersion: () => request<TerraformVersionResult>("/v1/terraform/version"),
+  health: async () => { const response = await fetch(AGENT_URL + "/health", { cache: "no-store", signal: AbortSignal.timeout(5000) }).catch(() => null); if (!response?.ok) throw new AgentError("Local agent is not reachable. Start it on this computer first."); return response.json() as Promise<AgentHealth>; },
   createWorkspace: (workspaceId: string) => request<{ workspaceId: string; ready: boolean; files: AgentFile[] }>("/v1/workspaces", { method: "POST", body: JSON.stringify({ workspaceId }) }),
   readFile: async (workspaceId: string, name: string) => { try { return await request<{ name: string; content: string; size: number; revision: number }>(`/v1/workspaces/${encodeURIComponent(workspaceId)}/files/${encodeURIComponent(name)}`); } catch (error) { if (error instanceof AgentError && error.status === 404) return null; throw error; } },
   saveFile: (workspaceId: string, name: string, content: string, expectedRevision?: number) => request<{ saved: boolean; revision: number; file: AgentFile; files: AgentFile[] }>(`/v1/workspaces/${encodeURIComponent(workspaceId)}/files`, { method: "POST", body: JSON.stringify({ name, content, ...(expectedRevision !== undefined ? { expectedRevision } : {}) }) }),
