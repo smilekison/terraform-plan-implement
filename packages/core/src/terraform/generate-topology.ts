@@ -48,7 +48,7 @@ export function generateAwsTerraform(topology:Topology):GeneratedTerraformBundle
    const parent=byKind(topology,resource,"vpc")[0];
    const vpcId=parent&&ids.has(parent.id)?"aws_vpc."+ids.get(parent.id)+".id":addVar("firewall_vpc_id_"+name,"string","VPC ID for security group "+resource.name);
    if(!parent)warnings.push(resource.name+": no connected VPC found; supply the VPC ID. Security group rules are intentionally empty by default.");
-   resources.push(block("aws_security_group",name,"name = "+quote(name)+"\ndescription = "+quote("InfraSim generated security boundary for "+resource.name)+"\nvpc_id = "+vpcId+"\ningress = []\negress = []\n"+tagBlock(resource)));
+   resources.push(block("aws_security_group",name,"name = "+quote(name)+"\\ndescription = "+quote("InfraSim generated security boundary for "+resource.name)+"\\nvpc_id = "+vpcId+"\\n"+tagBlock(resource)));
    outputs.push("output \""+name+"_security_group_id\" {\n  value = aws_security_group."+name+".id\n}");
   }
   if(resource.kind==="compute"){
