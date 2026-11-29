@@ -23,6 +23,7 @@ export function TerraformStatePage() {
     setError("");
     setCopyMessage("");
     setManifest(null);
+    setInventoryMessage("");
     try {
       if (file.size > 50 * 1024 * 1024) throw new Error("State backup exceeds 50 MB.");
       const bytes = new Uint8Array(await file.arrayBuffer());

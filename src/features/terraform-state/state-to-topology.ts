@@ -5,7 +5,8 @@ const slug=(value:string)=>value.toLowerCase().replace(/[^a-z0-9-]+/g,"-").repla
 export interface StateTopologyMergeResult{topology:Topology;added:number;updated:number;skipped:number}
 export function mergeStateInventoryIntoTopology(topology:Topology,inspection:StateInspection,filename:string):StateTopologyMergeResult{
  const resources=[...topology.resources];let added=0,updated=0,skipped=0;
- const known=new Map(resources.flatMap((resource,index)=>resource.metadata?.terraform_address?[[resource.metadata.terraform_address,index] as const]:[]));
+ const known=new Map<string,number>();
+ resources.forEach((resource,index)=>{const address=resource.metadata?.terraform_address;if(address)known.set(address,index);});
  for(const stateResource of inspection.resources){
   const kind=resourceKinds[stateResource.type];
   if(!kind||stateResource.mode!=="managed"){skipped++;continue;}
@@ -15,7 +16,7 @@ export function mergeStateInventoryIntoTopology(topology:Topology,inspection:Sta
   const baseId="state-"+slug(stateResource.address);let id=baseId;let suffix=2;
   while(resources.some(resource=>resource.id===id)){id=baseId+"-"+suffix;suffix++;}
   const position=resources.length;
-  resources.push({id,name:stateResource.address,kind,region:"unknown",status:"unknown",x:100+(position%3)*280,y:100+Math.floor(position/3)*190,metadata});
+  resources.push({id,name:stateResource.address.slice(0,180),kind,region:"unknown",status:"unknown",x:100+(position%3)*280,y:100+Math.floor(position/3)*190,metadata});
   known.set(stateResource.address,resources.length-1);added++;
  }
  return {topology:{...topology,resources,updatedAt:new Date().toISOString()},added,updated,skipped};
