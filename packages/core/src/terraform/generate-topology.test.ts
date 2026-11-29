@@ -38,4 +38,17 @@ describe("generateAwsTerraform",()=>{
   expect(main).not.toContain('resource "aws_internet"');
   expect(result.files.find(file=>file.name==="README.md")?.content).toContain("internet node is conceptual");
  });
+ it("generates a NAT gateway and explicit subnet input for a NAT-labelled gateway",()=>{
+  const natTopology:Topology={...topology,resources:[...topology.resources,{id:"gateway-nat",name:"NAT gateway",kind:"gateway",region:"eu-west-1",status:"healthy",x:4,y:1}],links:[...topology.links,{id:"l5",source:"gateway-nat",target:"vpc-main",protocol:"TCP"}]};
+  const result=generateAwsTerraform(natTopology);
+  const main=result.files.find(file=>file.name==="main.tf")?.content??"";
+  const vars=result.files.find(file=>file.name==="variables.tf")?.content??"";
+  expect(main).toContain('resource "aws_nat_gateway" "gateway_nat"');
+  expect(main).toContain('resource "aws_eip" "gateway_nat_eip"');
+  expect(vars).toContain('variable "nat_subnet_id_gateway_nat"');
+ });
+ it("rejects resource identifiers that collapse to the same Terraform address",()=>{
+  const collision:Topology={...topology,resources:[...topology.resources,{id:"vpc_main",name:"Collision",kind:"vpc",region:"eu-west-1",status:"healthy",x:9,y:9}]};
+  expect(()=>generateAwsTerraform(collision)).toThrow(/same Terraform address/);
+ });
 });

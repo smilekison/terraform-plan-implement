@@ -20,7 +20,8 @@ export function generateAwsTerraform(topology:Topology):GeneratedTerraformBundle
  const resources:string[]=[];
  const outputs:string[]=[];
  const ids=new Map<string,string>();
- const usedAddresses=new Set<string>();\n for(const resource of topology.resources){const address=ident(resource.id);if(usedAddresses.has(address))throw new Error("Resource IDs produce the same Terraform address: "+address);usedAddresses.add(address);ids.set(resource.id,address);}
+ const usedAddresses=new Set<string>();
+ for(const resource of topology.resources){const address=ident(resource.id);if(usedAddresses.has(address))throw new Error("Resource IDs produce the same Terraform address: "+address);usedAddresses.add(address);ids.set(resource.id,address);}
  const addVar=(name:string,type:string,description:string,required=true,defaultValue?:string)=>{if(!vars.has(name))vars.set(name,variable(name,type,description,required,defaultValue));return "var."+name;};
  const awsResources=topology.resources.filter(resource=>resource.kind!=="internet");
  for(const resource of awsResources){
