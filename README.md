@@ -46,6 +46,61 @@ packages/
     cost/ fixtures/ importers/ network/ scenarios/ schemas/ simulation/ topology/
 ```
 
+
+## First execution: recommended workflow
+
+InfraSim's Terraform execution feature is an **experimental local CLI workflow**, not a hosted Terraform Cloud replacement. The browser talks to a separate agent bound to `127.0.0.1`; the agent uses the credentials and environment of the computer running it. Do not expose the agent port publicly or run it on a shared machine.
+
+### 1. Install and verify the local toolchain
+
+Use Node.js 22.12+ and npm 10+. Install a Terraform CLI version compatible with the `required_version` constraints in your configuration. Verify both before opening the app:
+
+```bash
+node --version
+npm --version
+terraform version
+npm install
+npm run dev
+```
+
+In a second terminal, start the agent and copy the one-time bearer token it prints:
+
+```bash
+npm run agent
+```
+
+Open **Terraform execution**, enter a workspace ID and paste the token. The token is held in browser memory only. Workspace files and the agent's local operational log are stored on the computer running the agent.
+
+### 2. Choose the target deliberately
+
+Before adding provider configuration, verify the intended cloud identity, account/subscription/project, region, credential source and permissions using that provider's CLI. Prefer a disposable sandbox account and short-lived, least-privilege credentials. Keep credentials out of `.tf` files, `.tfvars` files, browser storage and source control. The starter configuration intentionally contains no provider or resource so that selecting a target is a deliberate action.
+
+### 3. Use the reviewed-plan sequence
+
+1. Add the root module files and save them. A save invalidates prior plan approval and execution prerequisites.
+2. Run `terraform fmt -check` and correct formatting issues.
+3. Run `terraform init` to install the declared providers and modules.
+4. Run `terraform validate` to validate configuration and provider schemas.
+5. Run `terraform plan` and inspect the generated plan. Pay particular attention to account, region, resource addresses, replacements, deletions, IAM/network exposure and data retention.
+6. Run the plan inspection step. InfraSim evaluates its local plan policies and binds apply approval to the exact saved plan SHA-256.
+7. Apply only after reviewing the plan, policy findings and target identity, then completing the explicit approval step. Do not treat a clean validation or passing policy heuristic as proof that a change is safe.
+
+Destroy is a separate workflow: generate a destroy plan, inspect it, review every resource and complete its separate destructive confirmation. Never use destroy as a cleanup shortcut on a shared or production account.
+
+### Troubleshooting
+
+- **Agent unreachable:** confirm `npm run agent` is still running on the same computer and listening on `127.0.0.1:4318`. Restart it locally if needed; never bind it to `0.0.0.0` or publish the port.
+- **CORS rejected:** use the app origin allowed by `INFRASIM_AGENT_ORIGINS`. For a hosted frontend, explicitly set the exact trusted origin before starting the local agent.
+- **401 unauthorized:** paste the current token printed by the agent. A restarted agent may print a new token unless `INFRASIM_AGENT_TOKEN` is deliberately configured in the local environment.
+- **Workspace revision conflict:** refresh the workspace, compare the saved file with your unsaved editor changes, and re-apply the intended edits. Do not blindly overwrite a newer revision.
+- **Init fails:** check Terraform version, network access to the provider/module registries, provider constraints and proxy configuration. Inspect the command output; do not work around an integrity or signature error by disabling verification.
+- **Validate fails:** fix the HCL/provider schema errors shown by the CLI, save the files, then rerun validation and create a fresh plan.
+- **Plan is blocked:** inspect every policy finding. Change the configuration intentionally or update policy settings only when you understand the risk and have authority to do so. A blocked plan must not be bypassed by editing the plan artifact.
+- **Apply is unavailable:** ensure no file has unsaved changes, the current workspace has a fresh successful plan and inspection, the plan hash matches, and policy evaluation permits apply. Any configuration save requires a new plan and review.
+- **Job is interrupted:** reconnect and inspect the workspace job history. An interrupted job is not evidence of success; inspect Terraform state and the cloud target before starting another operation.
+
+The agent's local JSONL log is best-effort operational evidence, not an immutable audit ledger. State backup/restore, remote worker isolation, tenant authorization, signed approvals and managed credential brokering are not provided. Use only disposable infrastructure until those controls are delivered and independently reviewed.
+
 ## Run locally
 
 Requires Node.js 22.12+ and npm 10+.
