@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { AGENT_URL, createAgentClient, type AgentFile, type AgentJob } from "./agent-client";
 import { defaultPlanPolicies, evaluateTerraformPlan, type PolicyResult } from "@core/governance/plan-policy";
 import { appendAuditEvent } from "@/lib/audit/audit-log";
+import { loadPlanPolicies } from "@/lib/governance/policy-store";
 
 const STARTER = `terraform {
   required_version = ">= 1.5.0"
@@ -59,6 +60,8 @@ export function TerraformExecutionPage() {
  const [planSha, setPlanSha] = useState("");
  const [planMode, setPlanMode] = useState<"normal" | "destroy">("normal");
  const [policyResult, setPolicyResult] = useState<PolicyResult | null>(null);
+ const [policies, setPolicies] = useState(defaultPlanPolicies);
+ useEffect(() => { setPolicies(loadPlanPolicies()); }, []);
  const [busy, setBusy] = useState(false);
  const [approval, setApproval] = useState(false);
  const [destroyApproval, setDestroyApproval] = useState(false);
@@ -78,7 +81,7 @@ export function TerraformExecutionPage() {
    await api.saveFile(workspaceId, "main.tf", source);
    const list = await api.listFiles(workspaceId);
    setToken(candidate.trim()); setTokenInput(candidate.trim()); setFiles(list.files); appendAuditEvent({type:"workspace.created",actor:"local-user",workspaceId,summary:"Connected local Terraform workspace"}); appendAuditEvent({type:"configuration.saved",actor:"local-user",workspaceId,summary:"Saved initial main.tf configuration"});
-   setCompleted([]); setPlan(null); setPlanSha(""); setPlanMode("normal"); setPolicyResult(null); setJob(null); setApproval(false); setDestroyApproval(false); setDestroyConfirmOpen(false); setDestroyConfirmOpen(false);
+   setCompleted([]); setPlan(null); setPlanSha(""); setPlanMode("normal"); setPolicyResult(null); setJob(null); setApproval(false); setDestroyApproval(false); setDestroyConfirmOpen(false);
    setConnected(true); setMessage("Connected to the local Terraform agent. Workspace is ready.");
   } catch (reason) { setError(reason instanceof Error ? reason.message : "Connection failed"); setConnected(false); }
   finally { setConnecting(false); }
@@ -137,7 +140,7 @@ export function TerraformExecutionPage() {
    };
    await poll();
   } catch (reason) { setBusy(false); setError(reason instanceof Error ? reason.message : "Could not start Terraform job"); }
- }, [client, planMode]);
+ }, [client, planMode, policies]);
 
  const resources = Array.isArray(plan?.resource_changes) ? plan.resource_changes as Array<{address?:string;type?:string;change?:{actions?:string[]}}> : [];
  const counts = resources.reduce((acc, item) => {
