@@ -13,7 +13,7 @@ const jobs = new Map();
 const workspaces = new Map();
 const plans = new Map();
 const workspaceState = new Map();
-const auditDir = resolve(root, "..", "agent-data");
+const auditDir = join(root, ".agent-data");
 const auditFile = join(auditDir, "audit.jsonl");
 const AUDIT_LIMIT = 2000;
 async function recordEvent(type, workspaceId, summary, metadata = {}) {
@@ -169,7 +169,7 @@ const server = createServer(async (req, res) => {
    const prior = await lstat(target).catch(() => null);
    if (prior?.isSymbolicLink() || (prior && !prior.isFile())) return send(res, 409, { error: "Target is not a regular file" }, origin);
    await writeFile(target, body.content, { encoding: "utf8", mode: 0o600 });
-   void recordEvent("configuration.saved", fileMatch[1], `Saved ${body.name}`, { filename: body.name, bytes: Buffer.byteLength(body.content, "utf8") }).catch(() => {});
+   await recordEvent("configuration.saved", fileMatch[1], `Saved ${body.name}`, { filename: body.name, bytes: Buffer.byteLength(body.content, "utf8") });
    const state = workspaceState.get(fileMatch[1]);
    state.revision += 1; state.init = false; state.validate = false;
    plans.delete(fileMatch[1]);
