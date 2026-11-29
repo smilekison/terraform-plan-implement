@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Check, Circle, CircleCheck, Copy, FileCode2, LoaderCircle, RefreshCw, Save, ShieldCheck, Terminal, Wifi, WifiOff } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { AGENT_URL, createAgentClient, type AgentFile, type AgentJob } from "./agent-client";
+import { evaluateTerraformPlan, type PlanPolicyResult } from "@core/governance/plan-policy";
 
 const STARTER = `terraform {
   required_version = ">= 1.5.0"
@@ -51,6 +52,7 @@ export function TerraformExecutionPage() {
  const [job, setJob] = useState<AgentJob | null>(null);
  const [plan, setPlan] = useState<Record<string, unknown> | null>(null);
  const [planSha, setPlanSha] = useState("");
+ const [policyResult, setPolicyResult] = useState<PlanPolicyResult | null>(null);
  const [busy, setBusy] = useState(false);
  const [approval, setApproval] = useState(false);
  const [activeAction, setActiveAction] = useState<ActionId>("init");
@@ -68,7 +70,7 @@ export function TerraformExecutionPage() {
    await api.saveFile(workspaceId, "main.tf", source);
    const list = await api.listFiles(workspaceId);
    setToken(candidate.trim()); setTokenInput(candidate.trim()); setFiles(list.files);
-   setCompleted([]); setPlan(null); setPlanSha(""); setJob(null); setApproval(false);
+   setCompleted([]); setPlan(null); setPlanSha(""); setPolicyResult(null); setJob(null); setApproval(false);
    setConnected(true); setMessage("Connected to the local Terraform agent. Workspace is ready.");
   } catch (reason) { setError(reason instanceof Error ? reason.message : "Connection failed"); setConnected(false); }
   finally { setConnecting(false); }
@@ -81,7 +83,7 @@ export function TerraformExecutionPage() {
   setBusy(true); setError(""); setMessage("");
   try {
    const response = await client.saveFile(workspaceId, "main.tf", source);
-   setFiles(response.files); setPlan(null); setPlanSha(""); setApproval(false); setCompleted([]);
+   setFiles(response.files); setPlan(null); setPlanSha(""); setPolicyResult(null); setApproval(false); setCompleted([]);
    setMessage("main.tf saved. Run init again to reconcile providers, then validate and create a fresh plan.");
   } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not save Terraform configuration"); }
   finally { setBusy(false); }
@@ -104,14 +106,17 @@ export function TerraformExecutionPage() {
       return Array.from(new Set([...previous.filter(step => order.indexOf(step) < order.indexOf(action)), action]));
      });
      setMessage(`${action} completed successfully.`);
-     if (action === "plan" && current.planSha256) { setPlanSha(current.planSha256); setPlan(null); }
+     if (action === "plan" && current.planSha256) { setPlanSha(current.planSha256); setPlan(null); setPolicyResult(null); setApproval(false); }
      if (action === "show") {
       try {
        const parsed = JSON.parse(current.output) as Record<string, unknown>;
-       setPlan(parsed); setApproval(false);
+       setPlan(parsed);
+       const changes = Array.isArray(parsed.resource_changes) ? parsed.resource_changes as Array<{address:string;type:string;change?:{actions?:string[];after?:unknown}}> : [];
+       setPolicyResult(evaluateTerraformPlan(changes.map(item=>({address:item.address,type:item.type,actions:item.change?.actions ?? [],after:item.change?.after}))));
+       setApproval(false);
       } catch { setError("Terraform show returned output that could not be parsed as JSON."); setPlan(null); }
      }
-     if (action === "apply") { setPlan(null); setPlanSha(""); setApproval(false); }
+     if (action === "apply") { setPlan(null); setPlanSha(""); setPolicyResult(null); setApproval(false); }
     } catch (reason) { setBusy(false); setError(reason instanceof Error ? reason.message : "Could not read job status"); }
    };
    await poll();
@@ -130,7 +135,7 @@ export function TerraformExecutionPage() {
  const canValidate = completed.includes("init");
  const canPlan = completed.includes("validate");
  const canShow = !!planSha && completed.includes("plan");
- const canApply = !!plan && !!planSha && completed.includes("show");
+ const canApply = !!plan && !!planSha && completed.includes("show") && !!policyResult?.allowed;
 
  return <div className="page">
   <PageHeader eyebrow="Engineering / Terraform" title="Terraform execution" description="Run real Terraform commands through a localhost agent, inspect the saved plan, then approve an explicit apply." action={<span className="tag">Local execution · Preview</span>} />
@@ -171,6 +176,14 @@ export function TerraformExecutionPage() {
      {counts.replace > 0 && <div className="card-sub" style={{marginTop:10}}>Replacement actions: {counts.replace}</div>}
      <div style={{ marginTop: 13, display:"grid",gap:7 }}>{resources.slice(0,30).map((r,i)=><div key={r.address||i} style={{display:"flex",justifyContent:"space-between",gap:12,fontSize:10,borderBottom:"1px solid #202b3a",padding:"8px 0"}}><code>{r.address||r.type||"Resource"}</code><span className="tag">{(r.change?.actions||[]).join(" → ")}</span></div>)}</div>
      {planSha && <div className="card-sub" style={{marginTop:12,wordBreak:"break-all"}}>Plan SHA-256: {planSha}</div>}
+     {policyResult && <div style={{marginTop:14,padding:12,border:"1px solid "+(policyResult.allowed?"#285b4c":"#70423d"),borderRadius:9}}>
+      <div className="mini-row"><strong style={{fontSize:11}}>Plan policy evaluation</strong><span className={policyResult.allowed?"status":"status warn"}>{policyResult.allowed?"Policy checks passed":"Apply blocked"}</span></div>
+      <div className="card-sub">{policyResult.counts.critical} critical · {policyResult.counts.warning} warnings · {policyResult.counts.info} informational</div>
+      {policyResult.findings.map(finding=><div key={finding.id} style={{padding:"9px 0",borderBottom:"1px solid #202b3a"}}>
+       <div className="mini-row"><strong style={{fontSize:10}}>{finding.title}</strong><span className={finding.severity==="critical"?"status warn":"tag"}>{finding.severity}</span></div>
+       <p className="card-sub">{finding.message}</p><p className="card-sub">Remediation: {finding.remediation}</p>
+      </div>)}
+     </div>}
      <label style={{display:"flex",gap:9,alignItems:"center",fontSize:10,marginTop:14}}><input type="checkbox" checked={approval} onChange={e=>setApproval(e.target.checked)}/> I reviewed the resources, actions, account, and region in this exact plan.</label>
     </section>}
     {approval && canApply && <div className="card" style={{borderColor:"#795c34"}}><div style={{fontSize:12,fontWeight:700,color:"#efc17c"}}>Final apply confirmation</div><div className="card-sub" style={{lineHeight:1.6,marginTop:7}}>Applying changes real infrastructure and may incur charges or cause downtime. Confirm the AWS account, permissions, region, and plan before proceeding.</div><div style={{display:"flex",gap:8,marginTop:12}}><button className="btn btn-primary" onClick={()=>runAction("apply",planSha,true)} disabled={!approval || busy}>Apply reviewed plan</button><button className="btn" onClick={()=>setApproval(false)}>Cancel</button></div></div>}
