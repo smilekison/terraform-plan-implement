@@ -13,9 +13,12 @@
 9. Create a scenario targeting a resource in this project, run it, then switch projects and confirm the scenario library is separate.
 10. Open the cost model, enter your own rates, and confirm the saved assumptions are isolated by project.
 11. Save an approved drift baseline, change the topology and compare it against the saved baseline.
-12. Generate a Terraform plan JSON file with `terraform show -json plan.out`. Upload it and review the resource mapping before adding anything to the active project's topology. InfraSim only parses the JSON; it does not run Terraform.
-13. Open Insights for the project and export its evidence report.
-14. In Settings, export a workspace JSON backup, then restore it into the browser after confirming replacement. Verify multiple project topologies remain separate after restore.
+12. Open **Terraform execution**. Install Terraform locally, start `npm run agent` in a second terminal, copy the bearer token, choose a workspace ID, and connect. Review `main.tf` before saving it to the local agent workspace.
+13. Run `terraform fmt -check`, `terraform init`, `terraform validate`, and `terraform plan` in order. The agent stores the binary plan and returns its SHA-256. Use **Inspect** to review the exact saved plan JSON and resource actions. Check the account, region, resource addresses, replacements/deletions and policy findings.
+14. For a non-production test environment only, tick the review acknowledgement and complete the final apply confirmation. Destroy uses a separate destroy plan and explicit destructive confirmation. Never use production credentials for the first run.
+15. Alternatively, generate Terraform plan JSON with `terraform show -json plan.out`, upload it to **Terraform import**, and review resource mapping before adding anything to the active project topology. This import route parses JSON only and does not execute Terraform.
+16. Open Insights for the project and export its evidence report.
+17. In Settings, export a workspace JSON backup, then restore it into the browser after confirming replacement. Verify multiple project topologies remain separate after restore.
 
 ## Automated quality checks
 
@@ -34,6 +37,6 @@ GitHub Actions runs production dependency audit, lint, typecheck, unit tests, pr
 
 This is a local-first infrastructure design and simulation studio. Project topologies, scenario libraries, cost assumptions, drift baselines, simulation history and environment selections are isolated per project or workspace key in browser storage. The workspace JSON backup includes project-keyed topologies and scenarios, active selections, preferences and simulation history.
 
-Terraform plan JSON import is static analysis: InfraSim does not execute `terraform init`, `validate`, `plan`, `apply` or `destroy`, invoke providers, contact cloud APIs, or mutate infrastructure. Simulation charts for CPU, memory, requests and latency are generated samples, not live measurements. There is no account login, shared server-side persistence, live cloud discovery, compliance attestation or team collaboration.
+Terraform plan JSON import is static analysis. The separate experimental Terraform execution page invokes real Terraform through a localhost-only agent and can mutate infrastructure addressed by the active credentials after exact-plan review and explicit approval. Provider and module code executes locally. Simulation charts for CPU, memory, requests and latency are generated samples, not live measurements. There is no account login, shared server-side persistence, live cloud discovery, compliance attestation or team collaboration.
 
-Real Terraform execution requires a separate local execution agent with an isolated working directory, command allowlist, timeouts, output redaction, backend/state handling and ephemeral credentials. Applying or destroying infrastructure must require explicit human approval tied to the exact reviewed plan. Do not put provider credentials or arbitrary shell execution in the browser or the Next.js request process.
+The current agent is local single-user tooling, not a production runner. It has an allowlisted command set, bounded output, workspace locking, exact-plan hashes and explicit apply/destroy approvals, but job metadata remains in memory and the local audit file is not immutable. It does not provide tenant isolation, signed approvals, remote worker isolation, cancellation, durable state backup/restore or a managed credential broker. Never put provider credentials in the browser or Next.js process. Use least-privilege short-lived credentials and disposable infrastructure for first-run testing.
