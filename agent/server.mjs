@@ -67,7 +67,7 @@ async function readEvents(workspaceId) {
 }
 const origins = new Set((process.env.INFRASIM_AGENT_ORIGINS || "http://localhost:3000,http://127.0.0.1:3000").split(",").map(x => x.trim()).filter(Boolean));
 const idOk = x => typeof x === "string" && /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/.test(x);
-const fileOk = x => typeof x === "string" && /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,99}\.tf$/.test(x) && !x.includes("..") && !x.startsWith(".");
+const fileOk = x => typeof x === "string" && /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,99}\.(?:tf|tfvars)$/.test(x) && !x.includes("..") && !x.startsWith(".");
 const equal = (a, b) => { const x = Buffer.from(a || ""), y = Buffer.from(b || ""); return x.length === y.length && timingSafeEqual(x, y); };
 const send = (res, status, data, origin) => {
  res.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...(origin ? { "access-control-allow-origin": origin, vary: "Origin" } : {}) });

@@ -212,7 +212,6 @@ export function TerraformExecutionPage() {
    const collisions=generatedFiles.filter(file=>listing.files.some(existing=>existing.name===file.name));
    if(collisions.length&&!window.confirm("Replace these existing local Terraform files? "+collisions.map(file=>file.name).join(", ")+". This overwrites their current contents.")){setBusy(false);return;}
    let revision=listing.revision;
-   let savedFiles=listing.files;
    for(const file of generatedFiles){
     const result=await client.saveFile(workspaceId,file.name,file.content,revision);
     revision=result.revision;
