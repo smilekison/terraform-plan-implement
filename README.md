@@ -9,7 +9,7 @@ InfraSim is a local-first infrastructure design, Terraform analysis and failure-
 - Independent local topology model per project, with a one-time migration of the previous single-topology storage key.
 - Interactive 2D React Flow editor and 3D topology renderer reading the same project model.
 - Terraform plan JSON importer for static analysis and resource mapping.
-- **Experimental local Terraform execution workflow** at `/terraform`: edit a multi-file root module, connect to the localhost agent, run fmt/init/validate/plan, inspect the exact saved plan, and explicitly approve/apply that plan.
+- **Experimental local Terraform execution workflow** at `/terraform`: start with a `terraform_data` sandbox that exercises fmt/init/validate/plan/inspect/apply without cloud provisioning, then add a reviewed provider configuration for real infrastructure.
 - Read-only Terraform state inspector at `/terraform/state`: parses local state backups, summarises resource inventory and optionally verifies an independently trusted SHA-256 digest.
 - Project-specific scenario libraries, deterministic logical simulation, network analysis, cost assumptions, drift baselines and evidence reports.
 - Workspace JSON export/restore containing project-keyed models, scenarios, environments, preferences and simulation history.
@@ -76,7 +76,7 @@ For a hosted app, configure the local agent with its exact origin:
 INFRASIM_AGENT_ORIGINS="https://your-infrasim-domain.example" npm run agent
 ```
 
-Workflow: **Connect → edit/save main.tf → init → validate → plan → inspect show -json → acknowledge plan → confirm apply**. The agent binds approval to the exact binary plan SHA-256 and does not accept arbitrary commands or filesystem paths. It records local workspace and job lifecycle events in a permission-restricted JSONL audit file; this log is not tamper-proof. Read [agent/README.md](agent/README.md) before using cloud credentials.
+Workflow: **Connect → check Terraform version → edit/save main.tf → fmt → init → validate → plan → inspect show -json → acknowledge plan → confirm apply**. The default `terraform_data` example changes local state only and provisions no cloud infrastructure; select a provider deliberately for real cloud changes. The agent binds approval to the exact binary plan SHA-256 and does not accept arbitrary commands or filesystem paths. It records local workspace and job lifecycle events in a permission-restricted JSONL audit file; this log is not tamper-proof. Read [agent/README.md](agent/README.md) before using cloud credentials.
 
 ## Quality commands
 
