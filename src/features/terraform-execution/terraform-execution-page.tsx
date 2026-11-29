@@ -53,6 +53,7 @@ export function TerraformExecutionPage() {
  const [workspaceInput, setWorkspaceInput] = useState(DEFAULT_WORKSPACE_ID);
  const [tokenInput, setTokenInput] = useState("");
  const [connected, setConnected] = useState(false);
+ const [agentCapabilities, setAgentCapabilities] = useState<import("./agent-client").AgentCapabilities | null>(null);
  const [connecting, setConnecting] = useState(false);
  const [message, setMessage] = useState("");
  const [error, setError] = useState("");
@@ -81,13 +82,13 @@ export function TerraformExecutionPage() {
   setConnecting(true); setError(""); setMessage("");
   try {
    const api = createAgentClient(candidate.trim());
-   await api.health();
+   const health = await api.health();
    await api.createWorkspace(selectedWorkspace);
    const existingMain = await api.readFile(selectedWorkspace, "main.tf");
    if (existingMain) setSource(existingMain.content);
    else await api.saveFile(selectedWorkspace, "main.tf", source);
    const list = await api.listFiles(selectedWorkspace);
-   setWorkspaceId(selectedWorkspace); setToken(candidate.trim()); setTokenInput(candidate.trim()); setFiles(list.files); appendAuditEvent({type:"workspace.created",actor:"local-user",workspaceId:selectedWorkspace,summary:"Connected local Terraform workspace"});
+   setAgentCapabilities(health.capabilities ?? null); setWorkspaceId(selectedWorkspace); setToken(candidate.trim()); setTokenInput(candidate.trim()); setFiles(list.files); appendAuditEvent({type:"workspace.created",actor:"local-user",workspaceId:selectedWorkspace,summary:"Connected local Terraform workspace"});
    if (!existingMain) appendAuditEvent({type:"configuration.saved",actor:"local-user",workspaceId:selectedWorkspace,summary:"Saved initial main.tf configuration"});
    setCompleted([]); setPlan(null); setPlanSha(""); setPlanMode("normal"); setPolicyResult(null); setJob(null); setApproval(false); setDestroyApproval(false); setDestroyConfirmOpen(false);
    setConnected(true); setMessage("Connected to the local Terraform agent. Workspace is ready.");
@@ -171,6 +172,8 @@ export function TerraformExecutionPage() {
   <PageHeader eyebrow="Engineering / Terraform" title="Terraform execution" description="Run init, validate and plan in an isolated local workspace. Inspect the exact plan before any explicit apply." action={<span className="tag">Local execution · Preview</span>} />
   <div className="card" style={{ marginBottom: 15, borderColor: connected ? "#285b4c" : "#354052" }}>
    <div className="section-row"><div style={{ display: "flex", alignItems: "center", gap: 9 }}><span style={{ color: connected ? "#80e0c1" : "#8290a5" }}>{connected ? <Wifi size={18}/> : <WifiOff size={18}/>}</span><div><div className="card-title">Local execution agent</div><div className="card-sub">{connected ? "Agent authenticated · workspace in sync" : "Connect this browser to the agent running on your computer"}</div></div></div><span className="tag">{connected ? "Connected" : "Not connected"}</span></div>
+   {connected && agentCapabilities && <div className="card-sub" style={{marginTop:10}}>Agent v3 capabilities: {Object.entries(agentCapabilities).filter(([,enabled])=>enabled).map(([key])=>key).join(" · ")}</div>}
+   {connected && agentCapabilities && <div className="card-sub" style={{marginTop:5}}>Unavailable in this agent: {Object.entries(agentCapabilities).filter(([,enabled])=>!enabled).map(([key])=>key).join(" · ") || "None"}</div> }
    {!connected ? <div className="two-col" style={{ alignItems: "end" }}>
     <div><label className="field-label" htmlFor="workspace-id">Local workspace ID</label><input id="workspace-id" className="field" value={workspaceInput} maxLength={64} onChange={event=>setWorkspaceInput(event.target.value)} placeholder="my-infrastructure"/><div className="card-sub" style={{marginTop:6}}>Separate IDs keep local Terraform directories independent.</div><label className="field-label" htmlFor="agent-token" style={{marginTop:12}}>Agent bearer token</label><input id="agent-token" className="field" type="password" autoComplete="off" value={tokenInput} onChange={e=>setTokenInput(e.target.value)} placeholder="Paste token printed by npm run agent"/><div className="card-sub" style={{ marginTop: 8 }}>The token stays in memory only; it is not saved to browser storage.</div></div>
     <button className="btn btn-primary" disabled={connecting} onClick={()=>connect(tokenInput)}>{connecting ? <LoaderCircle size={14}/> : <Wifi size={14}/>} Connect agent</button>
