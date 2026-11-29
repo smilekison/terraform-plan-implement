@@ -1,59 +1,49 @@
 # InfraSim
 
-InfraSim is a local-first infrastructure design, Terraform plan analysis and failure-simulation workspace. Its differentiator is explainable infrastructure engineering: engineers can design a topology, inspect connectivity, test failure scenarios, compare changes and export the reasoning behind a result. AutoDeploy can integrate later as an external product; InfraSim has no runtime dependency on AutoDeploy.
+InfraSim is a local-first infrastructure design, Terraform analysis and failure-simulation workspace. Its differentiator is explainable infrastructure engineering: design a topology, inspect connectivity, test failure scenarios, compare changes and review infrastructure plans before deployment.
 
-## What is included
+## Product capabilities
 
-- Modular Next.js App Router application, with page composition under `src/app` and feature implementations under `src/features`.
+- Modular Next.js App Router application, with thin route composition under `src/app` and feature implementations under `src/features`.
 - Responsive application shell, global project/environment selectors, shared UI primitives and keyboard-accessible navigation.
-- Independent local topology model per project, with one-time migration of the previous single-topology storage key.
+- Independent local topology model per project, with a one-time migration of the previous single-topology storage key.
 - Interactive 2D React Flow editor and 3D topology renderer reading the same project model.
-- Terraform plan JSON parser for supported AWS resource types. It is static analysis; no Terraform CLI or provider is executed.
-- Project-specific scenario libraries, target validation, deterministic logical simulation and project/environment/scenario-tagged run history.
-- Project-specific cost assumptions using user-entered unit rates, not invented live provider prices.
-- Project-specific saved drift baselines and validated snapshot comparison reports.
-- Project-scoped dashboard, simulation history, Insights and downloadable evidence reports.
-- Workspace JSON export and restore containing project-keyed topologies/scenario libraries, environments, context mappings, active selections, preferences and simulation history.
-- API routes for health, OpenAPI, topology validation, simulation, scenario execution, reachability, network policy evaluation and subnet planning.
-- Docker production image and GitHub Actions checks for dependency audit, lint, typecheck, unit tests, production build, Docker build and HTTP health smoke test.
+- Terraform plan JSON importer for static analysis and resource mapping.
+- **Experimental local Terraform execution workflow** at `/terraform`: edit a root `.tf` file, connect to a localhost agent, run init/validate/plan, inspect the exact saved plan, and explicitly approve/apply that plan.
+- Project-specific scenario libraries, deterministic logical simulation, network analysis, cost assumptions, drift baselines and evidence reports.
+- Workspace JSON export/restore containing project-keyed models, scenarios, environments, preferences and simulation history.
+- Versioned API routes for health, OpenAPI, topology validation, simulation, scenarios, reachability, policy evaluation and subnet planning.
 
 ## Feature-oriented structure
 
 ```text
+agent/                         # Separate localhost Terraform process, command allowlist and tests
 src/
-  app/                         # Thin route composition
+  app/                         # Thin route composition, including /terraform
   components/
-    layout/                    # AppShell, Sidebar, WorkspaceHeader
+    layout/                    # AppShell, Sidebar, workspace header and navigation
     ui/                        # Shared design-system primitives
   features/
     dashboard/
     environments/
-    imports/                   # Terraform plan review
+    imports/                   # Static Terraform plan review
     insights/
     integrations/
-    network/                   # Reachability, policies, subnet, costs, drift
+    network/                   # Reachability, policies, subnets, costs and drift
     projects/
     scenarios/
     security/
     settings/
     simulations/
+    terraform-execution/       # Agent API client, execution UI and focused tests
     topology/
-      model/                    # Project-keyed topology repository + hook
+      model/                   # Project-keyed topology repository + hook
   lib/
-    storage/                    # Validated, key-aware browser persistence
-    workspace/                  # Workspace contracts, selection store, backup validation
+    storage/                    # Validated browser persistence
+    workspace/                  # Workspace contracts, selection store and backup validation
 packages/
-  core/
-    src/
-      cost/
-      fixtures/
-      importers/
-      network/
-      scenarios/
-      schemas/
-      simulation/
-      topology/
-      domain.ts
+  core/src/
+    cost/ fixtures/ importers/ network/ scenarios/ schemas/ simulation/ topology/
 ```
 
 ## Run locally
@@ -65,28 +55,46 @@ npm install
 npm run dev
 ```
 
-Quality commands:
+Open `http://localhost:3000`.
+
+## Run real Terraform commands (experimental local agent)
+
+In a second terminal, from the repository root:
+
+```bash
+npm run agent
+```
+
+The agent binds only to `127.0.0.1:4318`, prints a bearer token and creates workspaces under `~/.infrasim/workspaces`. Paste the token into **Terraform execution**. With the local app the default CORS allowlist permits `http://localhost:3000` and `http://127.0.0.1:3000`.
+
+For a hosted app, configure the local agent with its exact origin:
+```bash
+INFRASIM_AGENT_ORIGINS="https://your-infrasim-domain.example" npm run agent
+```
+
+Workflow: **Connect → edit/save main.tf → init → validate → plan → inspect show -json → acknowledge plan → confirm apply**. The agent binds approval to the exact binary plan SHA-256 and does not accept arbitrary commands or filesystem paths. Read [agent/README.md](agent/README.md) before using cloud credentials.
+
+## Quality commands
 
 ```bash
 npm run lint -- --max-warnings=0
 npm run typecheck
 npm run test
+npm run test:agent
 npm run build
 ```
-
-Open http://localhost:3000.
 
 ## Docker
 
 ```bash
-docker build -t infrasim:local
+docker build -t infrasim:local .
 docker run --rm -p 3000:3000 infrasim:local
 ```
 
+Docker runs the web app; the local Terraform agent is a separate process and must run on the browser user's computer.
+
 ## Trust boundaries and roadmap
 
-This first release is a local-first modelling and simulation studio, not a cloud control plane. Topologies, custom scenarios, cost assumptions, drift baselines and simulation history are project-scoped in browser storage. Workspace export/restore preserves project separation. Data is not synced to a server, account or another browser.
+InfraSim's local topology, scenario, cost and simulation features do not require cloud credentials. Terraform plan import parses JSON as data and does not execute providers. The new execution preview is deliberately separate: the browser sends reviewed `.tf` files to a localhost-only agent, and that agent invokes only a fixed Terraform command allowlist with no shell.
 
-Terraform plan JSON is parsed as data. InfraSim does not execute `terraform init`, `validate`, `plan`, `apply` or `destroy`, invoke providers, contact cloud APIs or mutate infrastructure. CPU, memory, request and latency charts use generated synthetic samples, not observed telemetry. Cost numbers come from user-entered assumptions rather than live provider price feeds. Drift comparison is between local topology snapshots, not a live inventory scan.
-
-A real Terraform execution workflow should be delivered through a separate local execution agent. It must isolate working directories, allowlist commands, cap execution time and output, redact secrets, handle backend state and locking, use short-lived credentials, and require explicit human approval tied to the exact saved plan before any `apply` or `destroy`. The browser and Next.js request process must not expose provider credentials or arbitrary shell access.
+The preview is not a production cloud control plane. It has no multi-user authorization, remote worker isolation, signed approvals, durable audit events, policy-as-code, state backup/restore, cancellation or managed credential broker. Provider/module code executes locally and may access credentials available to the agent process. Use only trusted source, least-privilege short-lived credentials, and non-production infrastructure until those production controls exist. The app does not claim that a plan is safe merely because `terraform validate` succeeds.
