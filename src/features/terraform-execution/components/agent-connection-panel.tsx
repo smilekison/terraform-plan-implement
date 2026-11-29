@@ -1,5 +1,6 @@
-import React from "react";
 "use client";
+
+import React from "react";
 
 import { LoaderCircle, Save, Terminal, Wifi, WifiOff } from "lucide-react";
 import type { AgentCapabilities } from "../agent-client";

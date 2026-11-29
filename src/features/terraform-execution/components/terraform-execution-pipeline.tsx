@@ -1,5 +1,6 @@
-import React from "react";
 "use client";
+
+import React from "react";
 
 import { Circle, CircleCheck, LoaderCircle, Terminal } from "lucide-react";
 import { EXECUTION_ACTIONS, type TerraformActionId, type TerraformPlanMode } from "../model";

@@ -1,5 +1,6 @@
-import React from "react";
 "use client";
+
+import React from "react";
 
 import { Copy, FileCode2, Save, Wifi } from "lucide-react";
 import type { AgentFile } from "../agent-client";

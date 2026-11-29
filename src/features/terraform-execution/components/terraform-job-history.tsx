@@ -1,5 +1,6 @@
-import React from "react";
 "use client";
+
+import React from "react";
 
 import { AlertTriangle, Copy, Terminal } from "lucide-react";
 import type { AgentJob } from "../agent-client";

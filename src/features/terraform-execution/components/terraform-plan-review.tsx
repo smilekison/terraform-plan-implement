@@ -1,5 +1,6 @@
-import React from "react";
 "use client";
+
+import React from "react";
 
 import { ShieldCheck } from "lucide-react";
 import type { PolicyResult } from "@core/governance/plan-policy";
