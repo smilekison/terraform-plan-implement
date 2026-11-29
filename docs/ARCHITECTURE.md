@@ -35,7 +35,7 @@ Only create directories with real content. Keep small modules simple; split when
 ## Execution and data semantics
 Terraform plan import treats plan JSON as untrusted input data. It does not run Terraform commands, providers, provisioners or modules. Network policy evaluation is a deterministic model, not packet-level or cloud-provider execution. Scenario and simulation metrics are synthetic/local. The application does not mutate real infrastructure.
 
-Projects, topology, policies, scenarios, simulation history and onboarding progress are currently browser-local. The storage adapter handles invalid JSON, validation failures and unavailable/quota-limited browser storage. This is not server-side backup or multi-user collaboration.
+Projects, topology, policies, scenarios, simulation history and onboarding progress are currently browser-local. The storage adapter handles invalid JSON, validation failures and unavailable/quota-limited browser storage. This is not server-side backup or multi-user collaboration. The Terraform execution agent keeps a bounded local JSONL job/workspace event log; the browser keeps a separate best-effort activity ledger. Neither ledger is immutable or authoritative for a team.
 
 ## Product differentiation
 InfraSim's intended advantage is explainability through a shared infrastructure model: topology, Terraform import review, reachability, network policy traces, subnet planning, cost assumptions, drift comparison and failure scenarios should describe the same resources and links. Findings should say what happened, why it matters, where it happened and what an engineer can do next.

@@ -16,14 +16,25 @@ const workspaceState = new Map();
 const auditDir = join(root, ".agent-data");
 const auditFile = join(auditDir, "audit.jsonl");
 const AUDIT_LIMIT = 2000;
+const AUDIT_MAX_BYTES = 2 * 1024 * 1024;
+let auditQueue = Promise.resolve();
 async function recordEvent(type, workspaceId, summary, metadata = {}) {
- await mkdir(auditDir, { recursive: true, mode: 0o700 });
  const event = { id: randomBytes(12).toString("hex"), type, workspaceId, summary: String(summary).slice(0, 240), occurredAt: new Date().toISOString(), metadata };
- await appendFile(auditFile, JSON.stringify(event) + "\n", { encoding: "utf8", mode: 0o600 });
- await chmod(auditFile, 0o600);
+ const write = auditQueue.then(async () => {
+  await mkdir(auditDir, { recursive: true, mode: 0o700 });
+  await appendFile(auditFile, JSON.stringify(event) + "\n", { encoding: "utf8", mode: 0o600 });
+  if ((await stat(auditFile)).size > AUDIT_MAX_BYTES) {
+   const lines = (await readFile(auditFile, "utf8")).split("\n").filter(Boolean).slice(-AUDIT_LIMIT);
+   await writeFile(auditFile, lines.join("\n") + "\n", { encoding: "utf8", mode: 0o600 });
+  }
+  await chmod(auditFile, 0o600);
+ });
+ auditQueue = write.catch(() => {});
+ await write;
  return event;
 }
 async function readEvents(workspaceId) {
+ await auditQueue;
  const content = await readFile(auditFile, "utf8").catch(() => "");
  return content.split("\n").filter(Boolean).slice(-AUDIT_LIMIT).flatMap(line => {
   try { const event = JSON.parse(line); return !workspaceId || event.workspaceId === workspaceId ? [event] : []; } catch { return []; }

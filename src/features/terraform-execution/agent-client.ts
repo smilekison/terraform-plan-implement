@@ -3,6 +3,7 @@
 export const AGENT_URL = "http://127.0.0.1:4318";
 export type AgentJob = { id: string; workspaceId: string; action: string; status: "running" | "succeeded" | "failed"; startedAt: string; finishedAt?: string; output: string; exitCode: number | null; planSha256?: string };
 export type AgentFile = { name: string; size: number };
+export type AgentAuditEvent = { id: string; type: string; workspaceId: string; summary: string; occurredAt: string; metadata?: Record<string, string | number | boolean> };
 export type AgentHealth = { status: string; service: string; version?: number };
 export class AgentError extends Error { constructor(message: string, readonly status?: number) { super(message); this.name = "AgentError"; } }
 
@@ -23,6 +24,7 @@ export function createAgentClient(token: string) {
   saveFile: (workspaceId: string, name: string, content: string) => request<{ saved: boolean; file: AgentFile; files: AgentFile[] }>(`/v1/workspaces/${encodeURIComponent(workspaceId)}/files`, { method: "POST", body: JSON.stringify({ name, content }) }),
   listFiles: (workspaceId: string) => request<{ files: AgentFile[] }>(`/v1/workspaces/${encodeURIComponent(workspaceId)}/files`),
   startJob: (workspaceId: string, action: string, planSha256?: string, approved?: boolean, destroyApproved?: boolean) => request<{ jobId: string; status: string; action: string }>("/v1/jobs", { method: "POST", body: JSON.stringify({ workspaceId, action, ...(planSha256 ? { planSha256 } : {}), ...(approved ? { approved: true } : {}), ...(destroyApproved ? { destroyApproved: true } : {}) }) }),
-  getJob: (jobId: string) => request<AgentJob>(`/v1/jobs/${encodeURIComponent(jobId)}`)
+  getJob: (jobId: string) => request<AgentJob>(`/v1/jobs/${encodeURIComponent(jobId)}`),
+  listAuditEvents: (workspaceId?: string) => request<{ events: AgentAuditEvent[] }>(`/v1/audit${workspaceId ? `?workspaceId=${encodeURIComponent(workspaceId)}` : ""}`)
  };
 }
