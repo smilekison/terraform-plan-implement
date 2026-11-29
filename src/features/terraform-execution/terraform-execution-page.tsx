@@ -5,6 +5,7 @@ import { AlertTriangle, Check, Circle, CircleCheck, Copy, FileCode2, LoaderCircl
 import { PageHeader } from "@/components/ui/page-header";
 import { AGENT_URL, createAgentClient, type AgentFile, type AgentJob } from "./agent-client";
 import { evaluateTerraformPlan, type PlanPolicyResult } from "@core/governance/plan-policy";
+import { appendAuditEvent } from "@/lib/audit/audit-log";
 
 const STARTER = `terraform {
   required_version = ">= 1.5.0"
@@ -89,7 +90,7 @@ export function TerraformExecutionPage() {
   setBusy(true); setError(""); setMessage("");
   try {
    const response = await client.saveFile(workspaceId, "main.tf", source);
-   setFiles(response.files); setPlan(null); setPlanSha(""); setPlanMode("normal"); setPolicyResult(null); setApproval(false); setDestroyApproval(false); setCompleted([]);
+   setFiles(response.files); appendAuditEvent({type:"configuration.saved",actor:"local-user",workspaceId,summary:"Saved main.tf configuration"}); setPlan(null); setPlanSha(""); setPlanMode("normal"); setPolicyResult(null); setApproval(false); setDestroyApproval(false); setCompleted([]);
    setMessage("main.tf saved. Run init again to reconcile providers, then validate and create a fresh plan.");
   } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not save Terraform configuration"); }
   finally { setBusy(false); }
@@ -108,10 +109,13 @@ export function TerraformExecutionPage() {
      setBusy(false);
      if (current.status === "failed") { setError(`${action} failed (exit ${current.exitCode ?? "unknown"}). Review the command output below.`); setCompleted(previous => previous.filter(step => step !== action)); return; }
      setCompleted(previous => {
-      const order: ActionId[] = ["fmt","init","validate","plan","show","apply","destroy-plan","apply-destroy"];
+      const order: ActionId[] = ["fmt","init","validate","plan","show","apply","destroy-plan","show-destroy","apply-destroy"];
       return Array.from(new Set([...previous.filter(step => order.indexOf(step) < order.indexOf(action)), action]));
      });
      setMessage(`${action} completed successfully.`);
+     const auditTypes: Partial<Record<ActionId, "terraform.init"|"terraform.validate"|"terraform.plan"|"terraform.plan_reviewed"|"terraform.apply">> = {init:"terraform.init",validate:"terraform.validate",plan:"terraform.plan",show:"terraform.plan_reviewed","show-destroy":"terraform.plan_reviewed",apply:"terraform.apply"};
+     const auditType = auditTypes[action];
+     if (auditType) appendAuditEvent({type:auditType,actor:"local-user",workspaceId,summary:`Terraform ${action} completed`,metadata:current.planSha256?{planSha256:current.planSha256}:undefined});
      if ((action === "plan" || action === "destroy-plan") && current.planSha256) {
       setPlanSha(current.planSha256);
       setPlanMode(action === "destroy-plan" ? "destroy" : "normal");
@@ -206,6 +210,7 @@ export function TerraformExecutionPage() {
      <div style={{display:"flex",gap:8,marginTop:12}}><button className="btn" style={{background:"#572a28",borderColor:"#8a4a42"}} onClick={()=>runAction("apply-destroy",planSha,true,true)} disabled={!destroyApproval || busy || planMode!=="destroy"}>Apply destroy plan</button><button className="btn" onClick={()=>setDestroyApproval(false)}>Cancel</button></div>
     </div>
    </div>
+  </div>
   </div>
   <div className="card" style={{marginTop:15,borderColor:"#604b2e"}}><div style={{display:"flex",gap:9,alignItems:"center"}}><AlertTriangle size={17} color="#efc17c"/><div className="card-title">Execution safety notice</div></div><div className="card-sub" style={{lineHeight:1.7,marginTop:9}}>Developer preview. Terraform providers and modules execute code on your computer. Use only trusted configurations and pinned versions. This single-user local agent is not a production multi-tenant runner: it does not yet provide durable audit logs, policy-as-code, remote worker isolation, cancellation, or state backup/restore. The agent inherits AWS credentials/profile environment variables from the computer that starts it. This workspace does not accept .tfvars files; inject provider credentials through the local environment and never hard-code secrets.</div></div>
  </div>;

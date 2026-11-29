@@ -59,7 +59,7 @@ function startJob(workspaceId, action) {
   apply: ["apply", "-input=false", "-no-color", "-lock-timeout=2m", ".infrasim/approved.tfplan"],
   "apply-destroy": ["apply", "-input=false", "-no-color", "-lock-timeout=2m", ".infrasim/destroy.tfplan"]
  }[action];
- const job = { id, workspaceId, action, mode: action === "destroy-plan" || action === "apply-destroy" ? "destroy" : "normal", revision, status: "running", startedAt: new Date().toISOString(), output: "", exitCode: null };
+ const job = { id, workspaceId, action, mode: ["destroy-plan", "show-destroy", "apply-destroy"].includes(action) ? "destroy" : "normal", revision, status: "running", startedAt: new Date().toISOString(), output: "", exitCode: null };
  jobs.set(id, job);
  const child = spawn(process.env.TERRAFORM_BINARY || "terraform", args, {
   cwd, shell: false, windowsHide: true,
@@ -90,7 +90,7 @@ function startJob(workspaceId, action) {
   clearTimeout(timer);
   job.exitCode = code;
   job.finishedAt = new Date().toISOString();
-  job.status = code === 0 || (action === "plan" && code === 2) ? "succeeded" : "failed";
+  job.status = code === 0 || (["plan", "destroy-plan"].includes(action) && code === 2) ? "succeeded" : "failed";
   if (signal) append("\nTerminated: " + signal);
   const current = workspaceState.get(workspaceId);
   if (job.status === "succeeded" && current && current.revision === revision) {
@@ -99,7 +99,7 @@ function startJob(workspaceId, action) {
     if (current.init) current.validate = true;
     else job.status = "failed";
    }
-   if (action === "plan") {
+   if (action === "plan" || action === "destroy-plan") {
     try {
      const file = join(cwd, ".infrasim", job.mode === "destroy" ? "destroy.tfplan" : "approved.tfplan");
      const sha256 = createHash("sha256").update(await readFile(file)).digest("hex");
@@ -110,7 +110,7 @@ function startJob(workspaceId, action) {
      append("\nPlan artifact verification failed: " + (error instanceof Error ? error.message : "unknown error"));
     }
    }
-   if (action === "apply") plans.delete(workspaceId);
+   if (action === "apply" || action === "apply-destroy") plans.delete(workspaceId);
   } else if (job.status === "succeeded" && current?.revision !== revision) {
    job.status = "failed";
    append("\nWorkspace configuration changed while the job was running; result was not approved.");
@@ -161,17 +161,17 @@ const server = createServer(async (req, res) => {
    if (!idOk(body.workspaceId)) return send(res, 400, { error: "Invalid workspace id" }, origin);
    const cwd = await getWorkspace(body.workspaceId);
    const action = body.action;
-   if (!["init", "fmt", "validate", "plan", "show", "apply", "destroy-plan", "apply-destroy"].includes(action)) return send(res, 400, { error: "Action not allowlisted" }, origin);
+   if (!["init", "fmt", "validate", "plan", "show", "apply", "destroy-plan", "show-destroy", "apply-destroy"].includes(action)) return send(res, 400, { error: "Action not allowlisted" }, origin);
    if ([...jobs.values()].some(j => j.workspaceId === body.workspaceId && j.status === "running")) return send(res, 409, { error: "A job is already running for this workspace" }, origin);
    if (!["init", "fmt"].includes(action) && !((await stat(join(cwd, "main.tf")).catch(() => null))?.isFile())) return send(res, 409, { error: "main.tf is required in this workspace" }, origin);
    const state = workspaceState.get(body.workspaceId);
    if (!["init", "fmt"].includes(action) && !state.init) return send(res, 409, { error: "Run init successfully for the current configuration first" }, origin);
    if ((action === "plan" || action === "destroy-plan") && !state.validate) return send(res, 409, { error: "Run terraform validate successfully for the current configuration before planning" }, origin);
-   if (action === "show" || action === "apply" || action === "apply-destroy") {
+   if (action === "show" || action === "show-destroy" || action === "apply" || action === "apply-destroy") {
     const savedPlan = plans.get(body.workspaceId);
-    const requestedMode = action === "apply-destroy" ? "destroy" : "normal";
+    const requestedMode = action === "show-destroy" || action === "apply-destroy" ? "destroy" : "normal";
     const isApply = action === "apply" || action === "apply-destroy";
-    const destroyApproved = requestedMode !== "destroy" || body.destroyApproved === true;
+    const destroyApproved = action !== "apply-destroy" || body.destroyApproved === true;
     if (!savedPlan || savedPlan.revision !== state.revision || savedPlan.mode !== requestedMode || body.planSha256 !== savedPlan.sha256 || (isApply && body.approved !== true) || !destroyApproved) {
      return send(res, 409, { error: "Exact current plan SHA and explicit approval are required" }, origin);
     }
