@@ -58,8 +58,11 @@ export function TerraformExecutionPage() {
  const [message, setMessage] = useState("");
  const [error, setError] = useState("");
  const [source, setSource] = useState(STARTER);
+ const [activeFile, setActiveFile] = useState("main.tf");
+ const [newFileName, setNewFileName] = useState("");
  const [workspaceRevision, setWorkspaceRevision] = useState<number | null>(null);
  const [sourceDirty, setSourceDirty] = useState(false);
+ const [loadingFile, setLoadingFile] = useState(false);
  const [files, setFiles] = useState<AgentFile[]>([]);
  const [job, setJob] = useState<AgentJob | null>(null);
  const [recentJobs, setRecentJobs] = useState<Array<Omit<AgentJob, "output"> & {outputPreview:string}>>([]);
@@ -89,8 +92,10 @@ export function TerraformExecutionPage() {
    await api.createWorkspace(selectedWorkspace);
    const existingMain = await api.readFile(selectedWorkspace, "main.tf");
    if (existingMain) { setSource(existingMain.content); setWorkspaceRevision(existingMain.revision); setSourceDirty(false); }
-   else { const initial = await api.saveFile(selectedWorkspace, "main.tf", source, 0); setWorkspaceRevision(initial.revision); setSourceDirty(false); }
+   else { const initial = await api.saveFile(selectedWorkspace, "main.tf", source, 0); setSource(initial ? initial.file.name === "main.tf" ? source : STARTER : source); setWorkspaceRevision(initial.revision); setSourceDirty(false); }
+   setActiveFile("main.tf");
    const list = await api.listFiles(selectedWorkspace);
+   setWorkspaceRevision(list.revision);
    const jobHistory = await api.listJobs(selectedWorkspace);
    setAgentCapabilities(health.capabilities ?? null); setWorkspaceId(selectedWorkspace); setToken(candidate.trim()); setTokenInput(candidate.trim()); setFiles(list.files); setRecentJobs(jobHistory.jobs); appendAuditEvent({type:"workspace.created",actor:"local-user",workspaceId:selectedWorkspace,summary:"Connected local Terraform workspace"});
    if (!existingMain) appendAuditEvent({type:"configuration.saved",actor:"local-user",workspaceId:selectedWorkspace,summary:"Saved initial main.tf configuration"});
@@ -102,16 +107,55 @@ export function TerraformExecutionPage() {
 
  useEffect(() => () => { if (pollRef.current) clearTimeout(pollRef.current); }, []);
 
+ const invalidatePlan = useCallback(() => {
+  setPlan(null); setPlanSha(""); setPlanMode("normal"); setPolicyResult(null);
+  setApproval(false); setDestroyApproval(false); setDestroyConfirmOpen(false); setCompleted([]);
+ }, []);
+
  const save = useCallback(async () => {
   if (!client) return;
   setBusy(true); setError(""); setMessage("");
   try {
-   const response = await client.saveFile(workspaceId, "main.tf", source, workspaceRevision ?? 0);
-   setFiles(response.files); setWorkspaceRevision(response.revision); setSourceDirty(false); appendAuditEvent({type:"configuration.saved",actor:"local-user",workspaceId,summary:"Saved main.tf configuration"}); setPlan(null); setPlanSha(""); setPlanMode("normal"); setPolicyResult(null); setApproval(false); setDestroyApproval(false); setDestroyConfirmOpen(false); setCompleted([]);
-   setMessage("main.tf saved. Run init again to reconcile providers, then validate and create a fresh plan.");
-  } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not save Terraform configuration"); }
+   const response = await client.saveFile(workspaceId, activeFile, source, workspaceRevision ?? 0);
+   setFiles(response.files); setWorkspaceRevision(response.revision); setSourceDirty(false);
+   appendAuditEvent({type:"configuration.saved",actor:"local-user",workspaceId,summary:"Saved "+activeFile});
+   invalidatePlan();
+   setMessage(activeFile+" saved. Run fmt/init, validate and create a fresh plan.");
+  } catch (reason) {
+   setError(reason instanceof Error ? reason.message : "Could not save Terraform file");
+  } finally { setBusy(false); }
+ }, [client, activeFile, source, workspaceId, workspaceRevision, invalidatePlan]);
+
+ const selectFile = useCallback(async (name: string) => {
+  if (!client || busy || loadingFile) return;
+  if (sourceDirty && !window.confirm("Discard unsaved changes to "+activeFile+" and open "+name+"?")) return;
+  setLoadingFile(true); setError(""); setMessage("");
+  try {
+   const loaded = await client.readFile(workspaceId, name);
+   if (!loaded) throw new Error("The selected Terraform file no longer exists. Refresh the file list.");
+   setActiveFile(name); setSource(loaded.content); setWorkspaceRevision(loaded.revision); setSourceDirty(false);
+  } catch (reason) {
+   setError(reason instanceof Error ? reason.message : "Could not load Terraform file");
+  } finally { setLoadingFile(false); }
+ }, [client, busy, loadingFile, sourceDirty, activeFile, workspaceId]);
+
+ const addFile = useCallback(async () => {
+  if (!client) return;
+  const name = newFileName.trim();
+  if (!/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,95}\\.tf$/.test(name) || name.includes("..")) {
+   setError("Use a simple Terraform filename ending in .tf, for example variables.tf or network.tf.");
+   return;
+  }
+  if (files.some(file => file.name === name)) { setError("That Terraform file already exists."); return; }
+  if (sourceDirty && !window.confirm("Discard unsaved changes to "+activeFile+" before creating a file?")) return;
+  setBusy(true); setError(""); setMessage("");
+  try {
+   const response = await client.saveFile(workspaceId, name, "# "+name+"\\n", workspaceRevision ?? 0);
+   setFiles(response.files); setWorkspaceRevision(response.revision); setActiveFile(name); setSource("# "+name+"\\n"); setSourceDirty(false); setNewFileName("");
+   invalidatePlan(); setMessage(name+" created. Add your Terraform configuration and save it.");
+  } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not create Terraform file"); }
   finally { setBusy(false); }
- }, [client, source, workspaceId, workspaceRevision]);
+ }, [client, newFileName, files, sourceDirty, activeFile, workspaceId, workspaceRevision, invalidatePlan]);
 
  const runAction = useCallback(async (action: ActionId, sha?: string, approved?: boolean, destroyApproved?: boolean) => {
   if (!client) return;
@@ -189,11 +233,29 @@ export function TerraformExecutionPage() {
   {message && <div className="card" role="status" style={{ marginBottom: 14, color: "#80e0c1", fontSize: 11 }}><Check size={14} style={{ verticalAlign: "middle" }}/> {message}</div>}
   <div className="two-col" style={{ alignItems: "start" }}>
    <section className="card">
-    <div className="section-row"><div><div className="card-title">Configuration workspace</div><div className="card-sub">Edit the root module before sending it to your local agent.</div></div><span className="tag">HCL · main.tf</span><span className={sourceDirty?"status warn":"status"}>{sourceDirty?"Unsaved edits":"Saved"}</span></div>
-    <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 9, flexWrap: "wrap" }}><span className="card-sub"><FileCode2 size={12} style={{ verticalAlign: "middle" }}/> main.tf · {new TextEncoder().encode(source).length.toLocaleString()} bytes</span><button className="btn" onClick={()=>navigator.clipboard?.writeText(source)}><Copy size={12}/> Copy</button><button className="btn" onClick={()=>setSource(STARTER)}><RefreshCw size={12}/> Reset sample</button></div>
-    <textarea aria-label="Terraform main.tf editor" spellCheck={false} className="field" value={source} onChange={e=>{setSource(e.target.value);setSourceDirty(true);}} style={{ minHeight: 380, resize: "vertical", fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", fontSize: 11, lineHeight: 1.7, tabSize: 2, whiteSpace: "pre" }}/>
-    <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap" }}><button className="btn btn-primary" onClick={connected ? save : ()=>connect(tokenInput)} disabled={busy || connecting}><Save size={13}/> Save to local workspace</button><span className="card-sub" style={{ alignSelf: "center" }}>Only .tf files are accepted by the current agent endpoint.</span></div>
-    {files.length > 0 && <div className="card-sub" style={{ marginTop: 11 }}>Local files: {files.map(file=>`${file.name} (${file.size.toLocaleString()} B)`).join(" · ")}</div>}
+    <div className="section-row"><div><div className="card-title">Configuration workspace</div><div className="card-sub">Edit a multi-file Terraform root module; save each file into the selected local workspace.</div></div><span className="tag">HCL · ${activeFile}</span><span className={sourceDirty?"status warn":"status"}>{sourceDirty?"Unsaved edits":"Saved"}</span></div>
+    <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap",margin:"12px 0"}}>
+     <label className="card-sub" htmlFor="terraform-file-select">Open file</label>
+     <select id="terraform-file-select" className="field" style={{maxWidth:260}} value={activeFile} disabled={!connected||busy||loadingFile} onChange={event=>void selectFile(event.target.value)}>
+      {files.map(file=><option key={file.name} value={file.name}>{file.name}</option>)}
+     </select>
+     <span className="card-sub">{files.length} file{files.length===1?"":"s"}</span>
+     {loadingFile&&<span className="card-sub">Loading file…</span>}
+    </div>
+    <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap",marginBottom:9}}>
+     <span className="card-sub"><FileCode2 size={12} style={{verticalAlign:"middle"}}/> {activeFile} · {new TextEncoder().encode(source).length.toLocaleString()} bytes</span>
+     <button className="btn" onClick={()=>navigator.clipboard?.writeText(source)}><Copy size={12}/> Copy</button>
+     <button className="btn" onClick={()=>setSource(activeFile==="main.tf"?STARTER:"# "+activeFile+"\\n")} disabled={!connected||busy}>Reset sample</button>
+    </div>
+    <textarea aria-label={"Terraform "+activeFile+" editor"} spellCheck={false} className="field" value={source} onChange={event=>{setSource(event.target.value);setSourceDirty(true);}} style={{minHeight:380,resize:"vertical",fontFamily:"ui-monospace, SFMono-Regular, Menlo, monospace",fontSize:11,lineHeight:1.7,tabSize:2,whiteSpace:"pre"}}/>
+    <div style={{display:"flex",gap:8,marginTop:12,flexWrap:"wrap"}}>
+     <button className="btn btn-primary" onClick={connected?save:()=>connect(tokenInput)} disabled={busy||connecting||loadingFile}><Save size={13}/> Save {activeFile}</button>
+     <div style={{display:"flex",gap:7,flex:1,minWidth:240}}>
+      <input className="field" aria-label="New Terraform filename" placeholder="e.g. variables.tf" value={newFileName} maxLength={100} onChange={event=>setNewFileName(event.target.value)} disabled={!connected||busy}/>
+      <button className="btn" onClick={()=>void addFile()} disabled={!connected||busy||!newFileName.trim()}>Add .tf file</button>
+     </div>
+    </div>
+    <p className="card-sub" style={{marginTop:9}}>Only plain .tf files are accepted. Keep secrets and variable values out of source control; provider credentials remain in the local agent environment.</p>
    </section>
    <div style={{ display: "grid", gap: 14 }}>
     <section className="card">
