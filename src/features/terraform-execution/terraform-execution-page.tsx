@@ -8,7 +8,7 @@ import { defaultPlanPolicies, evaluateTerraformPlan, type PolicyResult } from "@
 import { appendAuditEvent } from "@/lib/audit/audit-log";
 import { loadPlanPolicies } from "@/lib/governance/policy-store";
 import { buildSupportDiagnostics } from "./support-diagnostics";
-import { ExecutionTargetScope, type ExecutionTargetMode } from "./components/execution-target-scope";
+import { ExecutionTargetScope, type ExecutionTargetMode } from "./components/execution-target-scope";\nimport {useActiveProjectId} from "@/features/topology/model";\nimport {loadGeneratedTerraformBundle,type StoredTerraformBundle} from "@/features/terraform-generation/bundle-store";
 import {
   DEFAULT_WORKSPACE_ID,
   STARTER_CONFIGURATION,
@@ -53,7 +53,7 @@ export function TerraformExecutionPage() {
  const [planMode, setPlanMode] = useState<TerraformPlanMode>("normal");
  const [policyResult, setPolicyResult] = useState<PolicyResult | null>(null);
  const [policies, setPolicies] = useState(defaultPlanPolicies);
- useEffect(() => { setPolicies(loadPlanPolicies()); }, []);
+ useEffect(() => { setPolicies(loadPlanPolicies()); }, []);\n useEffect(() => { try { setGeneratedBundle(loadGeneratedTerraformBundle(window.localStorage,projectId)); } catch { setGeneratedBundle(null); } }, [projectId]);
  const [busy, setBusy] = useState(false);
  const [approval, setApproval] = useState(false);
  const [destroyApproval, setDestroyApproval] = useState(false);
@@ -194,6 +194,33 @@ export function TerraformExecutionPage() {
   finally { setBusy(false); }
  }, [client, newFileName, files, sourceDirty, activeFile, workspaceId, workspaceRevision, invalidatePlan]);
 
+ const importGeneratedBundle = useCallback(async () => {
+  if(!client||!generatedBundle)return;
+  const generatedFiles=generatedBundle.bundle.files.filter(file=>file.name.endsWith(".tf"));
+  if(!generatedFiles.length){setError("The saved generated bundle contains no Terraform files.");return;}
+  setBusy(true);setError("");setMessage("");
+  try{
+   const listing=await client.listFiles(workspaceId);
+   const collisions=generatedFiles.filter(file=>listing.files.some(existing=>existing.name===file.name));
+   if(collisions.length&&!window.confirm("Replace these existing local Terraform files? "+collisions.map(file=>file.name).join(", ")+". This overwrites their current contents.")){setBusy(false);return;}
+   let revision=listing.revision;
+   let savedFiles=listing.files;
+   for(const file of generatedFiles){
+    const result=await client.saveFile(workspaceId,file.name,file.content,revision);
+    revision=result.revision;savedFiles=result.files;
+   }
+   const refreshed=await client.listFiles(workspaceId);
+   const mainFile=await client.readFile(workspaceId,"main.tf");
+   setFiles(refreshed.files);setWorkspaceRevision(refreshed.revision);
+   if(mainFile){setActiveFile("main.tf");setSource(mainFile.content);setSourceDirty(false);}
+   invalidatePlan();
+   appendAuditEvent({type:"configuration.saved",actor:"local-user",workspaceId,summary:"Imported topology-generated AWS Terraform bundle",metadata:{projectId,files:generatedFiles.map(file=>file.name)}});
+   setMessage("Imported "+generatedFiles.length+" generated Terraform files from "+generatedBundle.topologyName+". Review variables and security assumptions, then run fmt/init/validate before planning.");
+  }catch(reason){
+   try{const refreshed=await client.listFiles(workspaceId);setFiles(refreshed.files);setWorkspaceRevision(refreshed.revision);}catch{}
+   setError("Generated bundle import may be partial. Refresh the workspace and inspect its files before continuing. "+(reason instanceof Error?reason.message:"Import failed."));
+  }finally{setBusy(false);}
+ },[client,generatedBundle,workspaceId,projectId,invalidatePlan]);
  const runAction = useCallback(async (action: TerraformActionId, sha?: string, approved?: boolean, destroyApproved?: boolean) => {
   if (!client) return;
   if (pollRef.current) clearTimeout(pollRef.current);
