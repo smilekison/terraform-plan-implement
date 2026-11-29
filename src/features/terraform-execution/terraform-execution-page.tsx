@@ -29,6 +29,7 @@ import {
 } from "./components";
 export function TerraformExecutionPage() {
  const projectId=useActiveProjectId();
+ const [currentTopology,,topologyHydrated]=useTopologyModel(projectId);
  const [generatedBundle,setGeneratedBundle]=useState<StoredTerraformBundle|null>(null);
  const [token, setToken] = useState("");
  const [workspaceId, setWorkspaceId] = useState(DEFAULT_WORKSPACE_ID);
@@ -200,7 +201,8 @@ export function TerraformExecutionPage() {
  }, [client, newFileName, files, sourceDirty, activeFile, workspaceId, workspaceRevision, invalidatePlan]);
 
  const importGeneratedBundle = useCallback(async () => {
-  if(!client||!generatedBundle)return;\n  if(!topologyHydrated||generatedBundle.topologyUpdatedAt!==currentTopology.updatedAt){setError("The saved Terraform bundle is stale. Regenerate it from the current topology before importing.");return;}
+  if(!client||!generatedBundle)return;
+  if(!topologyHydrated||generatedBundle.topologyUpdatedAt!==currentTopology.updatedAt){setError("The saved Terraform bundle is stale. Regenerate it from the current topology before importing.");return;}
   const generatedFiles=generatedBundle.bundle.files.filter(file=>file.name.endsWith(".tf"));
   if(!generatedFiles.length){setError("The saved generated bundle contains no Terraform files.");return;}
   setBusy(true);setError("");setMessage("");
@@ -448,6 +450,7 @@ export function TerraformExecutionPage() {
     onNewFileNameChange={setNewFileName}
     onAddFile={() => void addFile()}
    generatedBundleAvailable={!!generatedBundle&&topologyHydrated&&generatedBundle.topologyUpdatedAt===currentTopology.updatedAt}
+   generatedBundleStale={!!generatedBundle&&topologyHydrated&&generatedBundle.topologyUpdatedAt!==currentTopology.updatedAt}
    onImportGeneratedBundle={() => void importGeneratedBundle()}
    />
    <div style={{ display: "grid", gap: 14 }}>
