@@ -155,7 +155,7 @@ const server = createServer(async (req, res) => {
   res.writeHead(204, { "access-control-allow-origin": origin || "null", "access-control-allow-methods": "GET,POST,OPTIONS", "access-control-allow-headers": "Authorization,Content-Type", vary: "Origin" });
   return res.end();
  }
- if (req.url === "/health" && req.method === "GET") return send(res, 200, { status: "ok", service: "infrasim-local-agent", version: 2 });
+ if (req.url === "/health" && req.method === "GET") return send(res, 200, { status: "ok", service: "infrasim-local-agent", version: 3, capabilities: { workspaces: true, terraformFmt: true, init: true, validate: true, plan: true, inspectPlan: true, applyReviewedPlan: true, destroyPlan: true, applyDestroyWithSeparateApproval: true, cancellation: false, remoteExecution: false } });
  if (!equal(req.headers.authorization?.replace(/^Bearer\s+/i, ""), token)) return send(res, 401, { error: "Unauthorized" }, origin);
  try {
   const url = new URL(req.url || "/", "http://127.0.0.1");
@@ -213,6 +213,7 @@ const server = createServer(async (req, res) => {
    const action = body.action;
    if (!["init", "fmt", "validate", "plan", "show", "apply", "destroy-plan", "show-destroy", "apply-destroy"].includes(action)) return send(res, 400, { error: "Action not allowlisted" }, origin);
    if ([...jobs.values()].some(j => j.workspaceId === body.workspaceId && j.status === "running")) return send(res, 409, { error: "A job is already running for this workspace" }, origin);
+ if (action === "cancel") return send(res, 400, { error: "Cancellation is not supported by this local agent version" }, origin);
    if (!["init", "fmt"].includes(action) && !((await stat(join(cwd, "main.tf")).catch(() => null))?.isFile())) return send(res, 409, { error: "main.tf is required in this workspace" }, origin);
    const state = workspaceState.get(body.workspaceId);
    if (!["init", "fmt"].includes(action) && !state.init) return send(res, 409, { error: "Run init successfully for the current configuration first" }, origin);
