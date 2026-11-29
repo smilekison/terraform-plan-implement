@@ -28,6 +28,8 @@ import {
   TerraformPlanReview,
 } from "./components";
 export function TerraformExecutionPage() {
+ const projectId=useActiveProjectId();
+ const [generatedBundle,setGeneratedBundle]=useState<StoredTerraformBundle|null>(null);
  const [token, setToken] = useState("");
  const [workspaceId, setWorkspaceId] = useState(DEFAULT_WORKSPACE_ID);
  const [workspaceInput, setWorkspaceInput] = useState(DEFAULT_WORKSPACE_ID);
@@ -445,6 +447,8 @@ export function TerraformExecutionPage() {
     onSave={() => connected ? void save() : void connect(tokenInput)}
     onNewFileNameChange={setNewFileName}
     onAddFile={() => void addFile()}
+   generatedBundleAvailable={!!generatedBundle}
+   onImportGeneratedBundle={() => void importGeneratedBundle()}
    />
    <div style={{ display: "grid", gap: 14 }}>
     <TerraformExecutionPipeline

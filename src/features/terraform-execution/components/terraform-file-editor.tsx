@@ -43,6 +43,8 @@ export function TerraformFileEditor({
   onSave,
   onNewFileNameChange,
   onAddFile,
+  generatedBundleAvailable,
+  onImportGeneratedBundle,
 }: TerraformFileEditorProps) {
   return (
     <section className="card">
