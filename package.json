@@ -13,7 +13,9 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "agent": "node agent/server.mjs",
+    "test:agent": "node --test agent/server.test.mjs"
   },
   "dependencies": {
     "@xyflow/react": "^12.8.2",
@@ -46,4 +48,4 @@
   "overrides": {
     "postcss": "^8.5.34"
   }
-}
+}\n
