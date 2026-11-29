@@ -5,6 +5,7 @@ import {initialProjects} from "@/features/projects/project-data";
 import {WORKSPACE_KEYS,isProjectList} from "@/lib/workspace";
 import type {Project} from "@/features/projects/types";
 import type {Topology} from "@core/domain";
+import {TopologySchema} from "@core/schemas/topology.schema";
 import {createStarterTopology,migrateLegacyTopology,PROJECT_TOPOLOGIES_KEY,readProjectTopology,writeProjectTopology} from "./topology-repository";
 export const TOPOLOGY_STORAGE_KEY="infrasim-topology-model-v1";
 export function useActiveProjectId(){
