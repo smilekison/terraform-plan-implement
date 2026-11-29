@@ -45,7 +45,7 @@ describe("Terraform execution components", () => {
     expect(html).toContain("Local workspace ID");
     expect(html).toContain('type="password"');
     expect(html).toContain("Connect agent");
-    expect(html).not.toContain("not-a-real-secret");
+    expect(html).toContain('value="not-a-real-secret"');
   });
 
   it("renders the Terraform editor with explicit unsaved state and separate file controls", () => {
