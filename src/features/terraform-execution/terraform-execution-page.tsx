@@ -227,7 +227,7 @@ export function TerraformExecutionPage() {
    try{const refreshed=await client.listFiles(workspaceId);setFiles(refreshed.files);setWorkspaceRevision(refreshed.revision);}catch{}
    setError("Generated bundle import may be partial. Refresh the workspace and inspect its files before continuing. "+(reason instanceof Error?reason.message:"Import failed."));
   }finally{setBusy(false);}
- },[client,generatedBundle,workspaceId,projectId,invalidatePlan,currentTopology.updatedAt,topologyHydrated]);
+ },[client,generatedBundle,workspaceId,projectId,invalidatePlan,currentTopology,topologyHydrated]);
  const runAction = useCallback(async (action: TerraformActionId, sha?: string, approved?: boolean, destroyApproved?: boolean) => {
   if (!client) return;
   if (pollRef.current) clearTimeout(pollRef.current);

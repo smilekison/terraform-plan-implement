@@ -97,7 +97,7 @@ export function TopologyEditorWorkspace(){
   setFocusNodeIds(addedNodeIds);setFitVersion(version=>version+1);
   setSelected(addedNodeIds[0]??null);setSelectedEdgeId(null);
   setActivePreset(preset.id);setNotice(`${preset.name} inserted below your existing diagram. The new resources are focused and the first resource is open in the Inspector.`);
- },[nodes,projectId,model,setTopology,setNodes,setEdges]);
+ },[nodes,projectId,model,topology,setTopology,setNodes,setEdges]);
 
  const connect=useCallback((connection:Connection)=>{
   setEdges(current=>addEdge({...connection,id:`link-${crypto.randomUUID()}`,label:"TCP",data:{port:undefined},animated:true},current));
