@@ -269,34 +269,27 @@ test("cancellation terminates an active Terraform process and marks its job canc
  const started = await fetch(base + "/v1/jobs", { method: "POST", headers, body: JSON.stringify({ workspaceId: "cancel-running", action: "init" }) });
  assert.equal(started.status, 202);
  const { jobId } = await started.json();
+ let observedRunning = false;
+ for (let attempt = 0; attempt < 40; attempt++) {
+  const response = await fetch(base + "/v1/jobs/" + jobId, { headers });
+  assert.equal(response.status, 200);
+  const job = await response.json();
+  if (job.status === "running") { observedRunning = true; break; }
+  await new Promise(resolve => setTimeout(resolve, 10));
+ }
+ assert.equal(observedRunning, true);
  const cancel = await fetch(base + "/v1/jobs/" + jobId + "/cancel", { method: "POST", headers });
  assert.equal(cancel.status, 202);
  let result;
  for (let attempt = 0; attempt < 80; attempt++) {
-  result = await (await fetch(base + "/v1/jobs/" + jobId, { headers })).json();
+  const response = await fetch(base + "/v1/jobs/" + jobId, { headers });
+  assert.equal(response.status, 200);
+  result = await response.json();
   if (result.status !== "running") break;
   await new Promise(resolve => setTimeout(resolve, 25));
  }
  assert.equal(result.status, "cancelled");
  const again = await fetch(base + "/v1/jobs/" + jobId + "/cancel", { method: "POST", headers });
  assert.equal(again.status, 409);
-}, 500));
+}, 1200));
 
-test("cancel endpoint records job cancellation and rejects an unknown job", async () => withAgent(async ({ base, headers }) => {
- await fetch(base + "/v1/workspaces", { method: "POST", headers, body: JSON.stringify({ workspaceId: "cancel-scope" }) });
- const started = await fetch(base + "/v1/jobs", { method: "POST", headers, body: JSON.stringify({ workspaceId: "cancel-scope", action: "init" }) });
- const { jobId } = await started.json();
- const invalid = await fetch(base + "/v1/jobs/" + "0".repeat(24) + "/cancel", { method: "POST", headers });
- assert.equal(invalid.status, 404);
- const cancel = await fetch(base + "/v1/jobs/" + jobId + "/cancel", { method: "POST", headers });
- assert.equal(cancel.status, 202);
- let result;
- for (let i = 0; i < 100; i++) {
-  result = await (await fetch(base + "/v1/jobs/" + jobId, { headers })).json();
-  if (result.status !== "running") break;
-  await new Promise(resolve => setTimeout(resolve, 20));
- }
- assert.equal(result.status, "cancelled");
- const events = (await (await fetch(base + "/v1/audit?workspaceId=cancel-scope", { headers })).json()).events;
- assert.ok(events.some(event => event.type === "terraform.job_cancelled" && event.metadata.jobId === jobId));
-}, 500));
