@@ -90,10 +90,11 @@ export function generateAwsTerraform(topology:Topology):GeneratedTerraformBundle
   }
   if(resource.kind==="database"){
    const dbUser=addVar("db_username_"+name,"string","Database master username for "+resource.name);
-   const dbPassword=addVar("db_password_"+name,"string","Database master password for "+resource.name);\n   const finalSnapshot=addVar("final_snapshot_identifier_"+name,"string","Unique final snapshot identifier used when destroying "+resource.name);
+   const dbPassword=addVar("db_password_"+name,"string","Database master password for "+resource.name);
+   const finalSnapshot=addVar("final_snapshot_identifier_"+name,"string","Unique final snapshot identifier used when destroying "+resource.name);
    const subnetGroup=addVar("db_subnet_group_name_"+name,"string","Existing DB subnet group name for "+resource.name);
    const securityGroups=addVar("db_security_group_ids_"+name,"list(string)","Reviewed DB security group IDs for "+resource.name,false,"[]");
-   resources.push(block("aws_db_instance",name,"identifier = "+quote(name)+"\nengine = \"postgres\"\ninstance_class = \"db.t3.micro\"\nallocated_storage = 20\nstorage_encrypted = true\nusername = "+dbUser+"\npassword = "+dbPassword+"\ndb_subnet_group_name = "+subnetGroup+"\nvpc_security_group_ids = "+securityGroups+"\npublicly_accessible = false\nskip_final_snapshot = false\nfinal_snapshot_identifier = "+quote(name+"-final-snapshot")+"\ndeletion_protection = true\n"+tagBlock(resource)));
+   resources.push(block("aws_db_instance",name,"identifier = "+quote(name)+"\nengine = \"postgres\"\ninstance_class = \"db.t3.micro\"\nallocated_storage = 20\nstorage_encrypted = true\nusername = "+dbUser+"\npassword = "+dbPassword+"\ndb_subnet_group_name = "+subnetGroup+"\nvpc_security_group_ids = "+securityGroups+"\npublicly_accessible = false\nskip_final_snapshot = false\nfinal_snapshot_identifier = "+finalSnapshot+"\ndeletion_protection = true\n"+tagBlock(resource)));
    outputs.push("output \""+name+"_endpoint\" {\n  value = aws_db_instance."+name+".endpoint\n}");
    warnings.push(resource.name+": database is encrypted, private and deletion-protected. Disable deletion protection deliberately before an approved destroy.");
   }
