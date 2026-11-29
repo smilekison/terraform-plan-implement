@@ -133,8 +133,8 @@ export function TerraformExecutionPage() {
        const parsed = JSON.parse(current.output) as Record<string, unknown>;
        setPlan(parsed);
        const changes = Array.isArray(parsed.resource_changes) ? parsed.resource_changes as Array<{address:string;type:string;change?:{actions?:string[];after?:unknown}}> : [];
-       const policies = planMode === "destroy" ? defaultPlanPolicies.map(policy => policy.id === "deny-destroy" ? {...policy, enabled:false} : policy) : defaultPlanPolicies;
-       setPolicyResult(evaluateTerraformPlan(changes.map(item=>({address:item.address,type:item.type,actions:item.change?.actions ?? [],after:item.change?.after})), policies));
+       const activePolicies = planMode === "destroy" ? policies.map(policy => policy.id === "deny-destroy" ? {...policy, enabled:false} : policy) : policies;
+       setPolicyResult(evaluateTerraformPlan(changes.map(item=>({address:item.address,type:item.type,actions:item.change?.actions ?? [],after:item.change?.after})), activePolicies));
        setApproval(false);
       } catch { setError("Terraform show returned output that could not be parsed as JSON."); setPlan(null); }
      }
