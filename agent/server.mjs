@@ -232,7 +232,7 @@ const server = createServer(async (req, res) => {
   res.writeHead(204, { "access-control-allow-origin": origin || "null", "access-control-allow-methods": "GET,POST,OPTIONS", "access-control-allow-headers": "Authorization,Content-Type", vary: "Origin" });
   return res.end();
  }
- if (req.url === "/health" && req.method === "GET") return send(res, 200, { status: "ok", service: "infrasim-local-agent", version: 3, capabilities: { workspaces: true, terraformFmt: true, init: true, validate: true, plan: true, inspectPlan: true, applyReviewedPlan: true, destroyPlan: true, applyDestroyWithSeparateApproval: true, cancellation: true, remoteExecution: false } });
+ if (req.url === "/health" && req.method === "GET") return send(res, 200, { status: "ok", service: "infrasim-local-agent", version: 3, capabilities: { workspaces: true, terraformFmt: true, init: true, validate: true, plan: true, inspectPlan: true, applyReviewedPlan: true, destroyPlan: true, applyDestroyWithSeparateApproval: true, cancellation: true, remoteExecution: false } }, origin);
  if (!equal(req.headers.authorization?.replace(/^Bearer\s+/i, ""), token)) return send(res, 401, { error: "Unauthorized" }, origin);
  try {
   const url = new URL(req.url || "/", "http://127.0.0.1");
