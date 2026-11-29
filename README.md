@@ -7,9 +7,11 @@ InfraSim is a local-first infrastructure design, Terraform analysis and failure-
 - Modular Next.js App Router application, with thin route composition under `src/app` and feature implementations under `src/features`.
 - Responsive application shell, global project/environment selectors, shared UI primitives and keyboard-accessible navigation.
 - Independent local topology model per project, with a one-time migration of the previous single-topology storage key.
-- Interactive 2D React Flow editor and 3D topology renderer reading the same project model.
+- Interactive 2D React Flow editor and 3D topology renderer reading the same project model. The editor supports resource and connection create/read/update/delete, duplicate, architecture metadata, starter templates, import/export and project-scoped persistence.
+- Infrastructure lifecycle workspace at `/lifecycle`, joining design, validation, Terraform generation, plan/apply, state, drift, cost, updates and destroy workflows.
 - Terraform plan JSON importer for static analysis and resource mapping.
-- **Experimental local Terraform execution workflow** at `/terraform`: start with a `terraform_data` sandbox that exercises fmt/init/validate/plan/inspect/apply without cloud provisioning, then add a reviewed provider configuration for real infrastructure.
+- AWS Terraform generator at `/terraform/generate`: emits editable `main.tf`, `variables.tf`, `outputs.tf` and assumptions README from validated topology. It maps VPC, subnet, internet/NAT gateway, security group, EC2, ALB, RDS and ElastiCache resources, and makes missing network inputs explicit.
+- **Experimental local Terraform execution workflow** at `/terraform`: imports generated topology bundles into the local agent workspace, then supports fmt/init/validate/plan/show/apply and reviewed destroy plans. The default `terraform_data` sandbox still provisions no cloud resources.
 - Read-only Terraform state inspector at `/terraform/state`: parses local state backups, summarises resource inventory and optionally verifies an independently trusted SHA-256 digest.
 - Project-specific scenario libraries, deterministic logical simulation, network analysis, cost assumptions, drift baselines and evidence reports.
 - Workspace JSON export/restore containing project-keyed models, scenarios, environments, preferences and simulation history.
@@ -36,7 +38,9 @@ src/
     security/
     settings/
     simulations/
+    lifecycle/                 # End-to-end infrastructure lifecycle workspace
     terraform-execution/       # Agent API client, execution UI and focused tests
+    terraform-generation/      # Topology fingerprint, generated bundle storage and AWS HCL UI
     terraform-state/           # Read-only state JSON inspection and integrity UI
     topology/
       model/                   # Project-keyed topology repository + hook
@@ -101,4 +105,4 @@ Docker runs the web app; the local Terraform agent is a separate process and mus
 
 InfraSim's local topology, scenario, cost and simulation features do not require cloud credentials. Terraform plan import parses JSON as data and does not execute providers. The new execution preview is deliberately separate: the browser sends reviewed `.tf` files to a localhost-only agent, and that agent invokes only a fixed Terraform command allowlist with no shell.
 
-The preview is not a production cloud control plane. It has no multi-user authorization, remote worker isolation, signed approvals, immutable server-authoritative audit events, server-enforced policy-as-code, state backup/restore, cancellation or managed credential broker. The local agent retains a bounded JSONL operational log, and the browser stores a separate best-effort activity list; neither is tamper-proof. Provider/module code executes locally and may access credentials available to the agent process. Use only trusted source, least-privilege short-lived credentials, and non-production infrastructure until those production controls exist. The app does not claim that a plan is safe merely because `terraform validate` succeeds.
+The preview is not a production cloud control plane. It has no multi-user authorization, remote worker isolation, signed approvals, immutable server-authoritative audit events, remote state backend orchestration or managed credential broker. The local agent retains a bounded JSONL operational log, and the browser stores a separate best-effort activity list; neither is tamper-proof. The state inspector reads state files supplied to the workspace; drift and cost screens use local baselines and editable assumptions rather than claiming live provider inventory or metered cloud billing. Provider/module code executes locally and may access credentials available to the agent process. Use only trusted source, least-privilege short-lived credentials, and non-production infrastructure until those production controls exist. The app does not claim that a plan is safe merely because `terraform validate` succeeds.
