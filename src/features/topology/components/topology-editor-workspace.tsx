@@ -11,11 +11,11 @@ import {TopologySchema} from "@core/schemas/topology.schema";
 import type {InfrastructureResource,ResourceKind,ResourceStatus,Topology} from "@core/domain";
 import type {ResourceNodeData} from "../resource-node";
 import {buildPreset,type TopologyPreset} from "../topology-presets";
-import {ArchitectureChecks,ResourcePalette,TopologyCanvas,TopologyInspector,TopologyPresetGallery} from "./index";
+import {ArchitectureChecks,ConnectionInspector,ResourcePalette,TopologyCanvas,TopologyInspector,TopologyPresetGallery} from "./index";
 
 const labels:Record<ResourceKind,string>={internet:"Internet",vpc:"VPC",subnet:"Subnet",gateway:"Gateway","load-balancer":"Load balancer",compute:"Compute",database:"Database",cache:"Cache",firewall:"Firewall"};
 const toNodes=(model:Topology):Node<ResourceNodeData>[]=>model.resources.map(resource=>({id:resource.id,type:"resource",position:{x:resource.x,y:resource.y},data:{label:resource.name,kind:resource.kind,status:resource.status,region:resource.region,cidr:resource.cidr}}));
-const toEdges=(model:Topology):Edge[]=>model.links.map(link=>({id:link.id,source:link.source,target:link.target,label:link.protocol,animated:true}));
+type FlowEdge=Edge<{port?:number}>;\nconst toEdges=(model:Topology):FlowEdge[]=>model.links.map(link=>({id:link.id,source:link.source,target:link.target,label:link.protocol,data:{port:link.port},animated:true}));
 
 export function TopologyEditorWorkspace(){
  const projectId=useActiveProjectId();
@@ -24,7 +24,7 @@ export function TopologyEditorWorkspace(){
  const [topology,setTopology,hydrated]=useTopologyModel(projectId);
  const topologyRef=useRef(topology);topologyRef.current=topology;
  const [nodes,setNodes,onNodesChange]=useNodesState<Node<ResourceNodeData>>([]);
- const [edges,setEdges,onEdgesChange]=useEdgesState<Edge>([]);
+ const [edges,setEdges,onEdgesChange]=useEdgesState<FlowEdge>([]);\n const [selectedEdgeId,setSelectedEdgeId]=useState<string|null>(null);\n const [fitVersion,setFitVersion]=useState(0);
  const [selected,setSelected]=useState<string|null>(null);
  const [notice,setNotice]=useState("");
  const [activePreset,setActivePreset]=useState<string|null>(null);
@@ -42,13 +42,13 @@ export function TopologyEditorWorkspace(){
    const previous=topology.resources.find(resource=>resource.id===node.id);
    return {...(previous??{}),id:node.id,name:node.data.label,kind:node.data.kind,region:node.data.region,status:node.data.status as ResourceStatus,cidr:node.data.cidr,x:node.position.x,y:node.position.y} as InfrastructureResource;
   }),
-  links:edges.map(edge=>({id:edge.id,source:edge.source,target:edge.target,protocol:typeof edge.label==="string"?edge.label:"TCP"}))
+  links:edges.map(edge=>({id:edge.id,source:edge.source,target:edge.target,protocol:typeof edge.label==="string"?edge.label:"TCP",port:edge.data?.port}))
  }),[topology,nodes,edges]);
  const issues=useMemo(()=>validateTopology(model),[model]);
  const errors=issues.filter(issue=>issue.severity==="error");
  const warnings=issues.filter(issue=>issue.severity==="warning");
  const invalidLinkIds=useMemo(()=>new Set(issues.filter(issue=>issue.code==="INVALID_CONNECTION"&&issue.resourceId).map(issue=>issue.resourceId!)),[issues]);
- const selectedNode=nodes.find(node=>node.id===selected);
+ const selectedNode=nodes.find(node=>node.id===selected);\n const selectedEdge=edges.find(edge=>edge.id===selectedEdgeId);
 
  useEffect(()=>{
   if(!hydrated||loadedProjectId!==projectId)return;
@@ -57,7 +57,7 @@ export function TopologyEditorWorkspace(){
     const previous=current.resources.find(resource=>resource.id===node.id);
     return {...(previous??{}),id:node.id,name:node.data.label,kind:node.data.kind,region:node.data.region,status:node.data.status as ResourceStatus,cidr:node.data.cidr,x:node.position.x,y:node.position.y} as InfrastructureResource;
    }),
-   links:edges.map(edge=>({id:edge.id,source:edge.source,target:edge.target,protocol:typeof edge.label==="string"?edge.label:"TCP"})),
+   links:edges.map(edge=>({id:edge.id,source:edge.source,target:edge.target,protocol:typeof edge.label==="string"?edge.label:"TCP",port:edge.data?.port})),
    updatedAt:new Date().toISOString()
   }));
  },[nodes,edges,hydrated,loadedProjectId,projectId,setTopology]);
@@ -78,7 +78,7 @@ export function TopologyEditorWorkspace(){
  },[nodes,projectId,topology,setNodes,setEdges]);
 
  const connect=useCallback((connection:Connection)=>{
-  setEdges(current=>addEdge({...connection,id:`link-${crypto.randomUUID()}`,label:"TCP",animated:true},current));
+  setEdges(current=>addEdge({...connection,id:`link-${crypto.randomUUID()}`,label:"TCP",data:{port:undefined},animated:true},current));
  },[setEdges]);
 
  const updateSelected=(patch:Partial<ResourceNodeData>)=>{
@@ -120,10 +120,10 @@ export function TopologyEditorWorkspace(){
   {notice&&<div className="topology-notice" role="status">{notice}<button onClick={()=>setNotice("")} aria-label="Dismiss notice">×</button></div>}
   {!hydrated&&<div className="card" role="status">Loading project topology…</div>}
   <div className="topology-workspace">
-   <TopologyCanvas nodes={nodes} edges={edges} invalidLinkIds={invalidLinkIds} onNodesChange={onNodesChange} onEdgesChange={onEdgesChange} onConnect={connect} onSelect={setSelected} topologyName={topology.name}/>
+   <TopologyCanvas nodes={nodes} edges={edges} invalidLinkIds={invalidLinkIds} onNodesChange={onNodesChange} onEdgesChange={onEdgesChange} onConnect={connect} onSelectNode={id=>{setSelected(id);setSelectedEdgeId(null);}} onSelectEdge={setSelectedEdgeId} topologyName={topology.name} fitVersion={fitVersion}/>
    <aside className="topology-inspector">
     <ResourcePalette onAdd={addResource} disabled={!hydrated}/>
-    <TopologyInspector node={selectedNode} onRename={value=>updateSelected({label:value})} onRegionChange={value=>updateSelected({region:value})} onStatusChange={value=>updateSelected({status:value})} onCidrChange={value=>updateSelected({cidr:value||undefined})} onDelete={deleteSelected}/>
+    {selectedEdge?<ConnectionInspector edge={selectedEdge} onProtocolChange={value=>setEdges(current=>current.map(edge=>edge.id===selectedEdge.id?{...edge,label:value}:edge))} onPortChange={value=>setEdges(current=>current.map(edge=>edge.id===selectedEdge.id?{...edge,data:{...edge.data,port:value===""?undefined:Number(value)}}:edge))} onDelete={()=>{setEdges(current=>current.filter(edge=>edge.id!==selectedEdge.id));setSelectedEdgeId(null);}}/>:<TopologyInspector node={selectedNode} onRename={value=>updateSelected({label:value})} onRegionChange={value=>updateSelected({region:value})} onStatusChange={value=>updateSelected({status:value})} onCidrChange={value=>updateSelected({cidr:value||undefined})} onDelete={deleteSelected}/>
     <ArchitectureChecks issues={issues}/>
    </aside>
   </div>
