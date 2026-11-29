@@ -56,14 +56,33 @@ function startJob(workspaceId, action) {
  const timer = setTimeout(() => child.kill("SIGTERM"), 900000);
  child.on("error", e => { clearTimeout(timer); job.status = "failed"; append("\nTerraform launch error: " + e.message); job.finishedAt = new Date().toISOString(); });
  child.on("close", async (code, signal) => {
-  clearTimeout(timer); job.exitCode = code; job.finishedAt = new Date().toISOString();
+  clearTimeout(timer);
+  job.exitCode = code;
+  job.finishedAt = new Date().toISOString();
   job.status = code === 0 || (action === "plan" && code === 2) ? "succeeded" : "failed";
   if (signal) append("\nTerminated: " + signal);
-  if (job.status === "succeeded" && action === "init") { workspaceState.get(workspaceId).init = true; workspaceState.get(workspaceId).validate = false; }\n  if (job.status === "succeeded" && action === "validate") { const state = workspaceState.get(workspaceId); if (state?.init) state.validate = true; else job.status = "failed"; }\n  if (job.status === "succeeded" && action === "plan") {
-   try { const file = join(cwd, ".infrasim", "approved.tfplan"), sha256 = createHash("sha256").update(await readFile(file)).digest("hex"); plans.set(workspaceId, { file, sha256, createdAt: job.finishedAt }); job.planSha256 = sha256; }
-   catch (e) { job.status = "failed"; append("\nPlan artifact verification failed: " + e.message); }
+  const state = workspaceState.get(workspaceId);
+  if (job.status === "succeeded" && job.revision === state?.revision && action === "init") {
+   state.init = true;
+   state.validate = false;
   }
- });
+  if (job.status === "succeeded" && job.revision === state?.revision && action === "validate") {
+   if (state?.init) state.validate = true;
+   else job.status = "failed";
+  }
+  if (job.status === "succeeded" && job.revision === state?.revision && action === "plan") {
+   try {
+    const file = join(cwd, ".infrasim", "approved.tfplan");
+    const sha256 = createHash("sha256").update(await readFile(file)).digest("hex");
+    plans.set(workspaceId, { file, sha256, createdAt: job.finishedAt, revision: state.revision });
+    job.planSha256 = sha256;
+   } catch (e) {
+    job.status = "failed";
+    append("\nPlan artifact verification failed: " + e.message);
+   }
+  }
+  if (action === "apply" && job.status === "succeeded") plans.delete(workspaceId);
+ }););
  return job;
 }
 const server = createServer(async (req, res) => {
