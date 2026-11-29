@@ -18,10 +18,11 @@ export function generateAwsTerraform(topology:Topology):GeneratedTerraformBundle
  const resources:string[]=[];
  const outputs:string[]=[];
  const ids=new Map<string,string>();
+ for(const resource of topology.resources){ids.set(resource.id,ident(resource.id));}
  const addVar=(name:string,type:string,description:string,required=true,defaultValue?:string)=>{if(!vars.has(name))vars.set(name,variable(name,type,description,required,defaultValue));return "var."+name;};
  const awsResources=topology.resources.filter(resource=>resource.kind!=="internet");
  for(const resource of awsResources){
-  const name=ident(resource.id);ids.set(resource.id,name);
+  const name=ids.get(resource.id)!;
   if(resource.kind==="vpc"){
    const cidr=resource.cidr?quote(resource.cidr):addVar("vpc_cidr_"+name,"string","IPv4 CIDR for "+resource.name,false,quote("10.0.0.0/16"));
    if(!resource.cidr)warnings.push(resource.name+": using a default VPC CIDR placeholder; review before applying.");
@@ -65,11 +66,11 @@ export function generateAwsTerraform(topology:Topology):GeneratedTerraformBundle
   if(resource.kind==="load-balancer"){
    const subnetIds=addVar("load_balancer_subnet_ids_"+name,"list(string)","Subnet IDs for the application load balancer");
    const securityGroups=addVar("load_balancer_security_group_ids_"+name,"list(string)","Security group IDs for the application load balancer");
-   resources.push(block("aws_lb",name,"name = substr("+quote(name)+", 0, 32)\ninternal = false\nload_balancer_type = \"application\"\nsubnets = "+subnetIds+"\nsecurity_groups = "+securityGroups+"\n"+tagBlock(resource)));
+   resources.push(block("aws_lb",name,"name = "+quote(name.replace(/_/g,"-").slice(0,32))\ninternal = false\nload_balancer_type = \"application\"\nsubnets = "+subnetIds+"\nsecurity_groups = "+securityGroups+"\n"+tagBlock(resource)));
    const targetName=name+"_tg";
    const vpc=byKind(topology,resource,"vpc")[0];
    const vpcId=vpc&&ids.has(vpc.id)?"aws_vpc."+ids.get(vpc.id)+".id":addVar("load_balancer_vpc_id_"+name,"string","VPC ID for target group "+resource.name);
-   resources.push(block("aws_lb_target_group",targetName,"name = substr("+quote(targetName)+", 0, 32)\nport = 80\nprotocol = \"HTTP\"\nvpc_id = "+vpcId+"\nhealth_check {\n  path = \"/\"\n  matcher = \"200-399\"\n}\n"+tagBlock(resource)));
+   resources.push(block("aws_lb_target_group",targetName,"name = "+quote(targetName.replace(/_/g,"-").slice(0,32))\nport = 80\nprotocol = \"HTTP\"\nvpc_id = "+vpcId+"\nhealth_check {\n  path = \"/\"\n  matcher = \"200-399\"\n}\n"+tagBlock(resource)));
    resources.push(block("aws_lb_listener",name+"_http","load_balancer_arn = aws_lb."+name+".arn\nport = 80\nprotocol = \"HTTP\"\ndefault_action {\n  type = \"forward\"\n  target_group_arn = aws_lb_target_group."+targetName+".arn\n}"));
    outputs.push("output \""+name+"_dns_name\" {\n  value = aws_lb."+name+".dns_name\n}");
    warnings.push(resource.name+": generated listener uses HTTP port 80. Configure TLS, certificates, target attachments and security rules before production.");
@@ -90,7 +91,7 @@ export function generateAwsTerraform(topology:Topology):GeneratedTerraformBundle
    outputs.push("output \""+name+"_cache_address\" {\n  value = aws_elasticache_cluster."+name+".cache_nodes[0].address\n}");
   }
  }
- if(!awsResources.length)warnings.push("The topology contains only conceptual internet resources; no AWS-managed resources can be generated.");
+ for(const loadBalancer of topology.resources.filter(resource=>resource.kind==="load-balancer")){\n  const lbName=ids.get(loadBalancer.id)!;\n  const targetName=lbName+"_tg";\n  for(const compute of byKind(topology,loadBalancer,"compute")){\n   const computeName=ids.get(compute.id);\n   if(computeName)resources.push(block("aws_lb_target_group_attachment",lbName+"_"+computeName,"target_group_arn = aws_lb_target_group."+targetName+".arn\\ntarget_id = aws_instance."+computeName+".id\\nport = 80"));\n  }\n }\n if(topology.resources.some(resource=>resource.kind==="gateway"))warnings.push("Internet gateways are generated, but route tables, route associations and NAT egress paths must be reviewed and configured separately.");\n if(!awsResources.length)warnings.push("The topology contains only conceptual internet resources; no AWS-managed resources can be generated.");
  const main=["terraform {","  required_version = \">= 1.5.0\"","  required_providers {","    aws = {","      source = \"hashicorp/aws\"","      version = \"~> 5.0\"","    }","  }","}","","provider \"aws\" {","  region = var.aws_region","}","", "# Generated from topology "+topology.id+". Review every assumption before applying.","",resources.join("\n")].join("\n");
  const variables=[variable("aws_region","string","AWS region for this deployment",false,quote(topology.resources[0]?.region||"eu-west-1")),...vars.values()].join("\n");
  const outputFile=outputs.length?outputs.join("\n\n")+"\n":"# No managed resource outputs were generated.\n";
