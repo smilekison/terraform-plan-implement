@@ -7,7 +7,7 @@ import { AgentError, AGENT_URL, createAgentClient, type AgentFile, type AgentJob
 import { defaultPlanPolicies, evaluateTerraformPlan, type PolicyResult } from "@core/governance/plan-policy";
 import { appendAuditEvent } from "@/lib/audit/audit-log";
 import { loadPlanPolicies } from "@/lib/governance/policy-store";
-import { buildSupportDiagnostics } from "./support-diagnostics";
+import { buildSupportDiagnostics } from "./support-diagnostics";\nimport {ExecutionTargetScope,type ExecutionTargetMode} from "./components/execution-target-scope";
 import {
   DEFAULT_WORKSPACE_ID,
   STARTER_CONFIGURATION,
@@ -58,7 +58,7 @@ export function TerraformExecutionPage() {
  const [destroyApproval, setDestroyApproval] = useState(false);
  const [destroyConfirmOpen, setDestroyConfirmOpen] = useState(false);
  const [activeAction, setActiveAction] = useState<TerraformActionId>("init");
- const [completed, setCompleted] = useState<TerraformActionId[]>([]);
+ const [completed, setCompleted] = useState<TerraformActionId[]>([]);\n const [targetMode,setTargetMode]=useState<ExecutionTargetMode>("local");\n const [targetName,setTargetName]=useState("Local terraform_data sandbox");\n const [targetRegion,setTargetRegion]=useState("local");\n const [targetAcknowledged,setTargetAcknowledged]=useState(false);
  const pollRef = useRef<ReturnType<typeof setTimeout> | null>(null);
  const client = useMemo(() => token ? createAgentClient(token) : null, [token]);
 
@@ -287,8 +287,8 @@ export function TerraformExecutionPage() {
  const canPlan = completed.includes("validate");
  const canShow = !!planSha && completed.includes("plan");
  const canShowDestroy = !!planSha && completed.includes("destroy-plan");
- const canApply = !sourceDirty && !busy && !!plan && !!planSha && planMode === "normal" && completed.includes("show") && !!policyResult?.allowed;
- const canApplyDestroy = !sourceDirty && !busy && !!plan && !!planSha && planMode === "destroy" && completed.includes("show-destroy") && !!policyResult?.allowed;
+ const canApply = targetAcknowledged && !sourceDirty && !busy && !!plan && !!planSha && planMode === "normal" && completed.includes("show") && !!policyResult?.allowed;
+ const canApplyDestroy = targetAcknowledged && !sourceDirty && !busy && !!plan && !!planSha && planMode === "destroy" && completed.includes("show-destroy") && !!policyResult?.allowed;
 
  const exportDiagnostics = useCallback(() => {
   const bundle = buildSupportDiagnostics({
