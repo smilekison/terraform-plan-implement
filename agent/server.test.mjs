@@ -35,7 +35,15 @@ async function withAgent(run, delayMs = 0) {
   const start = Date.now(); let response;
   while (Date.now() - start < 5000) { try { response = await fetch(base + "/health"); if (response.ok) break; } catch {} if (child.exitCode !== null) break; await new Promise(r => setTimeout(r, 50)); }
   assert.ok(response?.ok, `Agent failed to start on ${port} (exit ${child.exitCode ?? "running"}): ${stderr || stdout || "no health response"}`);
-  return await run({ base, root, headers: { authorization: "Bearer test-token", "content-type": "application/json" } });
+  try {
+   return await run({ base, root, headers: { authorization: "Bearer test-token", "content-type": "application/json" } });
+  } catch (error) {
+   if (child.exitCode !== null || child.signalCode !== null) {
+    const details = `\nAgent process exited (code=${child.exitCode}, signal=${child.signalCode}). stdout: ${stdout}\nstderr: ${stderr}`;
+    if (error instanceof Error) error.message += details;
+   }
+   throw error;
+  }
  } finally {
   if (child.exitCode === null && child.signalCode === null) child.kill("SIGTERM");
   await exited.catch(() => {});
