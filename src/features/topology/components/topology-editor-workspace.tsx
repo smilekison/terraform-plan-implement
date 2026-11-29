@@ -11,6 +11,7 @@ import {TopologySchema} from "@core/schemas/topology.schema";
 import type {InfrastructureResource,ResourceKind,ResourceStatus,Topology} from "@core/domain";
 import type {ResourceNodeData} from "../resource-node";
 import {buildPreset,type TopologyPreset} from "../topology-presets";
+import {getInitialTopologyFocusIds} from "../topology-focus";
 import {ArchitectureChecks,ConnectionInspector,ResourcePalette,TopologyCanvas,TopologyInspector,TopologyPresetGallery} from "./index";
 
 const labels:Record<ResourceKind,string>={internet:"Internet",vpc:"VPC",subnet:"Subnet",gateway:"Gateway","load-balancer":"Load balancer",compute:"Compute",database:"Database",cache:"Cache",firewall:"Firewall"};
@@ -28,6 +29,7 @@ export function TopologyEditorWorkspace(){
  const [edges,setEdges,onEdgesChange]=useEdgesState<FlowEdge>([]);
  const [selectedEdgeId,setSelectedEdgeId]=useState<string|null>(null);
  const [fitVersion,setFitVersion]=useState(0);
+ const [focusNodeIds,setFocusNodeIds]=useState<string[]>([]);
  const [selected,setSelected]=useState<string|null>(null);
  const [notice,setNotice]=useState("");
  const [activePreset,setActivePreset]=useState<string|null>(null);
@@ -36,7 +38,11 @@ export function TopologyEditorWorkspace(){
 
  useEffect(()=>{
   if(!hydrated)return;
-  setNodes(toNodes(topologyRef.current));setEdges(toEdges(topologyRef.current));
+  const loaded=topologyRef.current;
+  const loadedNodes=toNodes(loaded);
+  setNodes(loadedNodes);setEdges(toEdges(loaded));
+  setFocusNodeIds(getInitialTopologyFocusIds(loaded.resources));
+  setFitVersion(version=>version+1);
   setSelected(null);setSelectedEdgeId(null);setLoadedProjectId(projectId);
  },[projectId,hydrated,topology.id,setNodes,setEdges]);
 
@@ -69,17 +75,20 @@ export function TopologyEditorWorkspace(){
  const addResource=useCallback((kind:ResourceKind)=>{
   const id=`${kind}-${crypto.randomUUID()}`;
   setNodes(current=>[...current,{id,type:"resource",position:{x:160+(current.length%4)*85,y:100+(current.length%3)*105},data:{label:`${labels[kind]} ${current.length+1}`,kind,status:"healthy",region:"eu-west-1"}}]);
-  setNotice(`${labels[kind]} added to the canvas.`);
+  setSelected(id);setSelectedEdgeId(null);setFocusNodeIds([id]);setFitVersion(version=>version+1);
+  setNotice(`${labels[kind]} added. Its properties are open in the Inspector.`);
  },[setNodes]);
 
  const addPreset=useCallback((preset:TopologyPreset)=>{
-  const offset=nodes.length?Math.max(...nodes.map(node=>node.position.x))+360:0;
-  const built=buildPreset(preset,projectId,offset,0);
+  const offsetY=nodes.length?Math.max(...nodes.map(node=>node.position.y))+360:0;
+  const built=buildPreset(preset,projectId,0,offsetY);
   const combined={...topology,...built};
   setNodes(current=>[...current,...toNodes(combined)]);
   setEdges(current=>[...current,...toEdges(combined)]);
-  setFitVersion(version=>version+1);
-  setActivePreset(preset.id);setNotice(`${preset.name} added. Your existing resources were preserved.`);
+  const addedNodeIds=built.resources.map(resource=>resource.id);
+  setFocusNodeIds(addedNodeIds);setFitVersion(version=>version+1);
+  setSelected(addedNodeIds[0]??null);setSelectedEdgeId(null);
+  setActivePreset(preset.id);setNotice(`${preset.name} inserted below your existing diagram. The new resources are focused and the first resource is open in the Inspector.`);
  },[nodes,projectId,topology,setNodes,setEdges]);
 
  const connect=useCallback((connection:Connection)=>{
@@ -109,6 +118,8 @@ export function TopologyEditorWorkspace(){
    const duplicateLinks=linkIds.size!==checked.data.links.length;
    if(duplicateResources||duplicateLinks){setNotice("Import rejected: duplicate resource or connection identifiers were found.");return;}
    setTopology(checked.data);setNodes(toNodes(checked.data));setEdges(toEdges(checked.data));
+   setFocusNodeIds(checked.data.resources.map(resource=>resource.id));setFitVersion(version=>version+1);
+   setSelected(null);setSelectedEdgeId(null);
    setNotice(`Imported ${checked.data.resources.length} resources and ${checked.data.links.length} connections.`);
   }catch(error){setNotice(error instanceof Error?error.message:"Import rejected: choose a valid InfraSim topology JSON file.");}
   finally{if(importInput.current)importInput.current.value="";}
@@ -125,7 +136,7 @@ export function TopologyEditorWorkspace(){
   {notice&&<div className="topology-notice" role="status">{notice}<button onClick={()=>setNotice("")} aria-label="Dismiss notice">×</button></div>}
   {!hydrated&&<div className="card" role="status">Loading project topology…</div>}
   <div className="topology-workspace">
-   <TopologyCanvas nodes={nodes} edges={edges} invalidLinkIds={invalidLinkIds} onNodesChange={onNodesChange} onEdgesChange={onEdgesChange} onConnect={connect} onSelectNode={id=>{setSelected(id);setSelectedEdgeId(null);}} onSelectEdge={setSelectedEdgeId} topologyName={topology.name} fitVersion={fitVersion}/>
+   <TopologyCanvas nodes={nodes} edges={edges} invalidLinkIds={invalidLinkIds} onNodesChange={onNodesChange} onEdgesChange={onEdgesChange} onConnect={connect} onSelectNode={id=>{setSelected(id);setSelectedEdgeId(null);}} onSelectEdge={setSelectedEdgeId} topologyName={topology.name} fitVersion={fitVersion} focusNodeIds={focusNodeIds}/>
    <aside className="topology-inspector">
     <ResourcePalette onAdd={addResource} disabled={!hydrated}/>
     {selectedEdge ? (
