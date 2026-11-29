@@ -48,7 +48,7 @@ export function generateAwsTerraform(topology:Topology):GeneratedTerraformBundle
    const parent=byKind(topology,resource,"vpc")[0];
    const vpcId=parent&&ids.has(parent.id)?"aws_vpc."+ids.get(parent.id)+".id":addVar("firewall_vpc_id_"+name,"string","VPC ID for security group "+resource.name);
    if(!parent)warnings.push(resource.name+": no connected VPC found; supply the VPC ID. Security group rules are intentionally empty by default.");
-   resources.push(block("aws_security_group",name,"name = "+quote(name)+"\\ndescription = "+quote("InfraSim generated security boundary for "+resource.name)+"\\nvpc_id = "+vpcId+"\\n"+tagBlock(resource)));
+   resources.push(block("aws_security_group",name,"name = "+quote(name)+"\ndescription = "+quote("InfraSim generated security boundary for "+resource.name)+"\nvpc_id = "+vpcId+"\n"+tagBlock(resource)));
    outputs.push("output \""+name+"_security_group_id\" {\n  value = aws_security_group."+name+".id\n}");
   }
   if(resource.kind==="compute"){
@@ -80,7 +80,7 @@ export function generateAwsTerraform(topology:Topology):GeneratedTerraformBundle
    const dbPassword=addVar("db_password_"+name,"string","Database master password for "+resource.name);
    const subnetGroup=addVar("db_subnet_group_name_"+name,"string","Existing DB subnet group name for "+resource.name);
    const securityGroups=addVar("db_security_group_ids_"+name,"list(string)","Reviewed DB security group IDs for "+resource.name,false,"[]");
-   resources.push(block("aws_db_instance",name,"identifier = "+quote(name)+"\nengine = \"postgres\"\nengine_version = \"16\"\ninstance_class = \"db.t3.micro\"\nallocated_storage = 20\nstorage_encrypted = true\nusername = "+dbUser+"\npassword = "+dbPassword+"\ndb_subnet_group_name = "+subnetGroup+"\nvpc_security_group_ids = "+securityGroups+"\npublicly_accessible = false\nskip_final_snapshot = false\nfinal_snapshot_identifier = "+quote(name+"-final-snapshot")+"\ndeletion_protection = true\n"+tagBlock(resource)));
+   resources.push(block("aws_db_instance",name,"identifier = "+quote(name)+"\nengine = \"postgres\"\ninstance_class = \"db.t3.micro\"\nallocated_storage = 20\nstorage_encrypted = true\nusername = "+dbUser+"\npassword = "+dbPassword+"\ndb_subnet_group_name = "+subnetGroup+"\nvpc_security_group_ids = "+securityGroups+"\npublicly_accessible = false\nskip_final_snapshot = false\nfinal_snapshot_identifier = "+quote(name+"-final-snapshot")+"\ndeletion_protection = true\n"+tagBlock(resource)));
    outputs.push("output \""+name+"_endpoint\" {\n  value = aws_db_instance."+name+".endpoint\n}");
    warnings.push(resource.name+": database is encrypted, private and deletion-protected. Disable deletion protection deliberately before an approved destroy.");
   }
@@ -96,7 +96,7 @@ export function generateAwsTerraform(topology:Topology):GeneratedTerraformBundle
   const targetName=lbName+"_tg";
   for(const compute of byKind(topology,loadBalancer,"compute")){
    const computeName=ids.get(compute.id);
-   if(computeName)resources.push(block("aws_lb_target_group_attachment",lbName+"_"+computeName,"target_group_arn = aws_lb_target_group."+targetName+".arn\\ntarget_id = aws_instance."+computeName+".id\\nport = 80"));
+   if(computeName)resources.push(block("aws_lb_target_group_attachment",lbName+"_"+computeName,"target_group_arn = aws_lb_target_group."+targetName+".arn\ntarget_id = aws_instance."+computeName+".id\nport = 80"));
   }
  }
  if(topology.resources.some(resource=>resource.kind==="gateway"))warnings.push("Internet gateways are generated, but route tables, route associations and NAT egress paths must be reviewed and configured separately.");
