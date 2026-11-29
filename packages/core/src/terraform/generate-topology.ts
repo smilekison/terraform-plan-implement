@@ -80,11 +80,11 @@ export function generateAwsTerraform(topology:Topology):GeneratedTerraformBundle
   if(resource.kind==="load-balancer"){
    const subnetIds=addVar("load_balancer_subnet_ids_"+name,"list(string)","Subnet IDs for the application load balancer");
    const securityGroups=addVar("load_balancer_security_group_ids_"+name,"list(string)","Security group IDs for the application load balancer");
-   resources.push(block("aws_lb",name,"name = "+quote(name.replace(/_/g,"-").slice(0,32))\ninternal = false\nload_balancer_type = \"application\"\nsubnets = "+subnetIds+"\nsecurity_groups = "+securityGroups+"\n"+tagBlock(resource)));
+   resources.push(block("aws_lb",name,"name = "+quote(name.replace(/_/g,"-").slice(0,32))+"\ninternal = false\nload_balancer_type = \"application\"\nsubnets = "+subnetIds+"\nsecurity_groups = "+securityGroups+"\n"+tagBlock(resource)));
    const targetName=name+"_tg";
    const vpc=connectedVpc(topology,resource);
    const vpcId=vpc&&ids.has(vpc.id)?"aws_vpc."+ids.get(vpc.id)+".id":addVar("load_balancer_vpc_id_"+name,"string","VPC ID for target group "+resource.name);
-   resources.push(block("aws_lb_target_group",targetName,"name = "+quote(targetName.replace(/_/g,"-").slice(0,32))\nport = 80\nprotocol = \"HTTP\"\nvpc_id = "+vpcId+"\nhealth_check {\n  path = \"/\"\n  matcher = \"200-399\"\n}\n"+tagBlock(resource)));
+   resources.push(block("aws_lb_target_group",targetName,"name = "+quote(targetName.replace(/_/g,"-").slice(0,32))+"\nport = 80\nprotocol = \"HTTP\"\nvpc_id = "+vpcId+"\nhealth_check {\n  path = \"/\"\n  matcher = \"200-399\"\n}\n"+tagBlock(resource)));
    resources.push(block("aws_lb_listener",name+"_http","load_balancer_arn = aws_lb."+name+".arn\nport = 80\nprotocol = \"HTTP\"\ndefault_action {\n  type = \"forward\"\n  target_group_arn = aws_lb_target_group."+targetName+".arn\n}"));
    outputs.push("output \""+name+"_dns_name\" {\n  value = aws_lb."+name+".dns_name\n}");
    warnings.push(resource.name+": generated listener uses HTTP port 80. Configure TLS, certificates, target attachments and security rules before production.");
