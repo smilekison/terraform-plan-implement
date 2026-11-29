@@ -2,14 +2,17 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, rm, readFile } from "node:fs/promises";
+import { mkdtemp, rm, readFile, writeFile, chmod } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 async function withAgent(run) {
  const root = await mkdtemp(join(tmpdir(), "infrasim-agent-"));
  const port = 44000 + Math.floor(Math.random() * 1000);
- const child = spawn(process.execPath, ["agent/server.mjs"], { env: { ...process.env, INFRASIM_AGENT_PORT: String(port), INFRASIM_AGENT_TOKEN: "test-token", INFRASIM_AGENT_WORKSPACE_ROOT: root }, stdio: "ignore" });
+ const mockTerraform = join(root, "mock-terraform");
+ await writeFile(mockTerraform, '#!/usr/bin/env node\nimport fs from "node:fs";\nconst args=process.argv.slice(2);\nif(args[0]==="plan"){const out=args.find(arg=>arg.startsWith("-out="));if(out){fs.mkdirSync(".infrasim",{recursive:true});fs.writeFileSync(out.slice(5),"mock-binary-plan");}process.exit(2);}\nif(args[0]==="show"){process.stdout.write(JSON.stringify({format_version:"1.2",resource_changes:[]}));process.exit(0);}\nprocess.exit(0);\n', { mode: 0o700 });
+ await chmod(mockTerraform, 0o700);
+ const child = spawn(process.execPath, ["agent/server.mjs"], { env: { ...process.env, TERRAFORM_BINARY: mockTerraform, INFRASIM_AGENT_PORT: String(port), INFRASIM_AGENT_TOKEN: "test-token", INFRASIM_AGENT_WORKSPACE_ROOT: root }, stdio: "ignore" });
  const base = "http://127.0.0.1:" + port;
  try {
   const start = Date.now(); let response;
@@ -57,4 +60,33 @@ test("agent audit history is persisted locally and never includes Terraform sour
  assert.ok(body.events.some(event => event.type === "workspace.connected"));
  assert.ok(body.events.some(event => event.type === "configuration.saved" && event.metadata.filename === "main.tf"));
  assert.equal(JSON.stringify(body.events).includes("null_resource"), false);
+}));
+
+test("destroy plan can be generated, inspected and applied only with its own approvals", async () => withAgent(async ({ base, headers }) => {
+ const request = (path, body) => fetch(base + path, { method: "POST", headers, body: JSON.stringify(body) });
+ await request("/v1/workspaces", { workspaceId: "destroy-flow" });
+ await request("/v1/workspaces/destroy-flow/files", { name: "main.tf", content: 'terraform { required_version = ">= 1.5.0" }' });
+ async function complete(action, extras = {}) {
+  const started = await request("/v1/jobs", { workspaceId: "destroy-flow", action, ...extras });
+  assert.equal(started.status, 202, action);
+  const { jobId } = await started.json();
+  for (let attempt = 0; attempt < 50; attempt++) {
+   const response = await fetch(base + "/v1/jobs/" + jobId, { headers });
+   const job = await response.json();
+   if (job.status !== "running") return job;
+   await new Promise(resolve => setTimeout(resolve, 30));
+  }
+  throw new Error(action + " did not finish");
+ }
+ assert.equal((await complete("init")).status, "succeeded");
+ assert.equal((await complete("validate")).status, "succeeded");
+ const plan = await complete("destroy-plan");
+ assert.equal(plan.status, "succeeded");
+ assert.equal((await request("/v1/jobs", { workspaceId: "destroy-flow", action: "show-destroy", planSha256: "0".repeat(64) })).status, 409);
+ const inspected = await complete("show-destroy", { planSha256: plan.planSha256 });
+ assert.equal(inspected.status, "succeeded");
+ assert.match(inspected.output, /resource_changes/);
+ assert.equal((await request("/v1/jobs", { workspaceId: "destroy-flow", action: "apply-destroy", planSha256: plan.planSha256, approved: true })).status, 409);
+ const applied = await complete("apply-destroy", { planSha256: plan.planSha256, approved: true, destroyApproved: true });
+ assert.equal(applied.status, "succeeded");
 }));

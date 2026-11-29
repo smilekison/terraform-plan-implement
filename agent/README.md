@@ -49,6 +49,7 @@ All routes except `GET /health` require `Authorization: Bearer <token>`.
 - `POST /v1/workspaces` — create/register a workspace
 - `GET /v1/workspaces` — list in-memory registered workspaces
 - `GET /v1/workspaces/:id/files` — list supported Terraform files
+- `GET /v1/workspaces/:id/files/:name` — read an existing supported `.tf` file without overwriting it
 - `POST /v1/workspaces/:id/files` — write a UTF-8 `.tf` file (simple filename only, 1 MB maximum)
 - `POST /v1/jobs` — start an allowlisted `fmt|init|validate|plan|show|apply|destroy-plan|show-destroy|apply-destroy` command
 - `GET /v1/jobs/:jobId` — retrieve status and capped output\n- `GET /v1/audit?workspaceId=<id>` — retrieve up to 2,000 recent local agent audit events (no Terraform source or command output)\n\nAgent audit events are appended to `~/.infrasim/agent-data/audit.jsonl` with owner-only file permissions. This is a local operational log, not a cryptographically immutable or multi-tenant audit service.

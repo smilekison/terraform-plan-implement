@@ -78,9 +78,12 @@ export function TerraformExecutionPage() {
    const api = createAgentClient(candidate.trim());
    await api.health();
    await api.createWorkspace(workspaceId);
-   await api.saveFile(workspaceId, "main.tf", source);
+   const existingMain = await api.readFile(workspaceId, "main.tf");
+   if (existingMain) setSource(existingMain.content);
+   else await api.saveFile(workspaceId, "main.tf", source);
    const list = await api.listFiles(workspaceId);
-   setToken(candidate.trim()); setTokenInput(candidate.trim()); setFiles(list.files); appendAuditEvent({type:"workspace.created",actor:"local-user",workspaceId,summary:"Connected local Terraform workspace"}); appendAuditEvent({type:"configuration.saved",actor:"local-user",workspaceId,summary:"Saved initial main.tf configuration"});
+   setToken(candidate.trim()); setTokenInput(candidate.trim()); setFiles(list.files); appendAuditEvent({type:"workspace.created",actor:"local-user",workspaceId,summary:"Connected local Terraform workspace"});
+   if (!existingMain) appendAuditEvent({type:"configuration.saved",actor:"local-user",workspaceId,summary:"Saved initial main.tf configuration"});
    setCompleted([]); setPlan(null); setPlanSha(""); setPlanMode("normal"); setPolicyResult(null); setJob(null); setApproval(false); setDestroyApproval(false); setDestroyConfirmOpen(false);
    setConnected(true); setMessage("Connected to the local Terraform agent. Workspace is ready.");
   } catch (reason) { setError(reason instanceof Error ? reason.message : "Connection failed"); setConnected(false); }
