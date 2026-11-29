@@ -9,7 +9,7 @@ const host = "127.0.0.1";
 const port = Number(process.env.INFRASIM_AGENT_PORT || 4318);
 const root = resolve(process.env.INFRASIM_AGENT_WORKSPACE_ROOT || join(homedir(), ".infrasim", "workspaces"));
 const token = process.env.INFRASIM_AGENT_TOKEN || randomBytes(32).toString("base64url");
-const jobs = new Map(), workspaces = new Map(), plans = new Map();
+const jobs = new Map(), workspaces = new Map(), plans = new Map(), workspaceState = new Map();
 const origins = new Set((process.env.INFRASIM_AGENT_ORIGINS || "http://localhost:3000,http://127.0.0.1:3000").split(",").map(x => x.trim()).filter(Boolean));
 const idOk = x => typeof x === "string" && /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/.test(x);
 const fileOk = x => typeof x === "string" && /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,99}\.tf$/.test(x) && !x.includes("..") && !x.startsWith(".");
@@ -25,7 +25,7 @@ async function getWorkspace(id) {
  const actual = await realpath(path);
  if (!actual.startsWith(base + sep)) throw Error("Workspace symlink rejected");
  await mkdir(join(actual, ".infrasim"), { recursive: true, mode: 0o700 });
- workspaces.set(id, actual); return actual;
+ workspaces.set(id, actual); if (!workspaceState.has(id)) workspaceState.set(id, { init: false, validate: false, revision: 0 }); return actual;
 }
 async function listFiles(workspaceId) {
  const cwd = await getWorkspace(workspaceId);
@@ -59,7 +59,7 @@ function startJob(workspaceId, action) {
   clearTimeout(timer); job.exitCode = code; job.finishedAt = new Date().toISOString();
   job.status = code === 0 || (action === "plan" && code === 2) ? "succeeded" : "failed";
   if (signal) append("\nTerminated: " + signal);
-  if (job.status === "succeeded" && action === "plan") {
+  if (job.status === "succeeded" && action === "init") { workspaceState.get(workspaceId).init = true; workspaceState.get(workspaceId).validate = false; }\n  if (job.status === "succeeded" && action === "validate") { const state = workspaceState.get(workspaceId); if (state?.init) state.validate = true; else job.status = "failed"; }\n  if (job.status === "succeeded" && action === "plan") {
    try { const file = join(cwd, ".infrasim", "approved.tfplan"), sha256 = createHash("sha256").update(await readFile(file)).digest("hex"); plans.set(workspaceId, { file, sha256, createdAt: job.finishedAt }); job.planSha256 = sha256; }
    catch (e) { job.status = "failed"; append("\nPlan artifact verification failed: " + e.message); }
   }
@@ -103,7 +103,13 @@ const server = createServer(async (req, res) => {
     if (!p || b.planSha256 !== p.sha256 || (action === "apply" && b.approved !== true)) return send(res, 409, { error: "Exact saved plan SHA and explicit approval are required" }, origin);
     if (createHash("sha256").update(await readFile(p.file)).digest("hex") !== p.sha256) return send(res, 409, { error: "Saved plan changed; generate a new plan" }, origin);
    }
-   const job = startJob(b.workspaceId, action); return send(res, 202, { jobId: job.id, status: job.status, action }, origin);
+   const job = startJob(b.workspaceId, action);
+   job.revision = state.revision;
+   job.result = undefined;
+   job.promiseState = true;
+   const originalFinish = job.finishedAt;
+   void originalFinish;
+   return send(res, 202, { jobId: job.id, status: job.status, action }, origin);
   }
   const match = url.pathname.match(/^\/v1\/jobs\/([a-f0-9]{24})$/);
   if (req.method === "GET" && match) { const j = jobs.get(match[1]); return j ? send(res, 200, j, origin) : send(res, 404, { error: "Job not found" }, origin); }
