@@ -78,7 +78,8 @@ export function TopologyEditorWorkspace(){
   const combined={...topology,...built};
   setNodes(current=>[...current,...toNodes(combined)]);
   setEdges(current=>[...current,...toEdges(combined)]);
-  setFitVersion(version=>version+1);setActivePreset(preset.id);setNotice(`${preset.name} added. Your existing resources were preserved.`);
+  setFitVersion(version=>version+1);
+  setActivePreset(preset.id);setNotice(`${preset.name} added. Your existing resources were preserved.`);
  },[nodes,projectId,topology,setNodes,setEdges]);
 
  const connect=useCallback((connection:Connection)=>{

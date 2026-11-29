@@ -337,6 +337,9 @@ export function TerraformExecutionPage() {
   setApproval(false);
   setDestroyApproval(false);
   setDestroyConfirmOpen(false);
+  setTargetAcknowledged(false);
+  setApproval(false);
+  setDestroyApproval(false);
  }, []);
 
  const handleSourceChange = useCallback((value: string) => {
@@ -454,6 +457,7 @@ export function TerraformExecutionPage() {
      destroyApproval={destroyApproval}
      canApply={canApply}
      canApplyDestroy={canApplyDestroy}
+     targetLabel={targetMode === "local" ? "Local terraform_data sandbox" : `${targetName} · ${targetRegion}`}
      onApprovalChange={setApproval}
      onDestroyApprovalChange={setDestroyApproval}
      onApply={() => void runAction("apply", planSha, true)}

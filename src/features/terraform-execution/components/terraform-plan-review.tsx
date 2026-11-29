@@ -52,6 +52,7 @@ export function TerraformPlanReview({
   destroyApproval,
   canApply,
   canApplyDestroy,
+  targetLabel,
   onApprovalChange,
   onDestroyApprovalChange,
   onApply,
