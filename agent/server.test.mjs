@@ -38,3 +38,10 @@ test("workspace configuration changes invalidate prior Terraform prerequisites",
  const validate = await fetch(base + "/v1/jobs", { method: "POST", headers, body: JSON.stringify({ workspaceId: "revision-test", action: "validate" }) });
  assert.equal(validate.status, 409);
 }));
+
+test("destroy apply requires distinct approval and is not enabled by normal apply approval", async () => withAgent(async ({ base, headers }) => {
+ await fetch(base + "/v1/workspaces", { method: "POST", headers, body: JSON.stringify({ workspaceId: "destroy-guard" }) });
+ await fetch(base + "/v1/workspaces/destroy-guard/files", { method: "POST", headers, body: JSON.stringify({ name: "main.tf", content: 'terraform { required_version = ">= 1.5.0" }' }) });
+ const ordinary = await fetch(base + "/v1/jobs", { method: "POST", headers, body: JSON.stringify({ workspaceId: "destroy-guard", action: "apply-destroy", planSha256: "0".repeat(64), approved: true }) });
+ assert.equal(ordinary.status, 409);
+}));

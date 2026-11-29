@@ -51,12 +51,15 @@ function startJob(workspaceId, action) {
  const revision = state.revision;
  const args = {
   init: ["init", "-input=false", "-no-color", "-lock-timeout=2m"],
+  fmt: ["fmt", "-check", "-recursive", "-diff"],
   validate: ["validate", "-no-color"],
   plan: ["plan", "-input=false", "-no-color", "-lock-timeout=2m", "-detailed-exitcode", "-out=.infrasim/approved.tfplan"],
+  "destroy-plan": ["plan", "-destroy", "-input=false", "-no-color", "-lock-timeout=2m", "-detailed-exitcode", "-out=.infrasim/destroy.tfplan"],
   show: ["show", "-json", ".infrasim/approved.tfplan"],
-  apply: ["apply", "-input=false", "-no-color", "-lock-timeout=2m", ".infrasim/approved.tfplan"]
+  apply: ["apply", "-input=false", "-no-color", "-lock-timeout=2m", ".infrasim/approved.tfplan"],
+  "apply-destroy": ["apply", "-input=false", "-no-color", "-lock-timeout=2m", ".infrasim/destroy.tfplan"]
  }[action];
- const job = { id, workspaceId, action, revision, status: "running", startedAt: new Date().toISOString(), output: "", exitCode: null };
+ const job = { id, workspaceId, action, mode: action === "destroy-plan" || action === "apply-destroy" ? "destroy" : "normal", revision, status: "running", startedAt: new Date().toISOString(), output: "", exitCode: null };
  jobs.set(id, job);
  const child = spawn(process.env.TERRAFORM_BINARY || "terraform", args, {
   cwd, shell: false, windowsHide: true,
@@ -98,9 +101,9 @@ function startJob(workspaceId, action) {
    }
    if (action === "plan") {
     try {
-     const file = join(cwd, ".infrasim", "approved.tfplan");
+     const file = join(cwd, ".infrasim", job.mode === "destroy" ? "destroy.tfplan" : "approved.tfplan");
      const sha256 = createHash("sha256").update(await readFile(file)).digest("hex");
-     plans.set(workspaceId, { file, sha256, revision, createdAt: job.finishedAt });
+     plans.set(workspaceId, { file, sha256, revision, mode: job.mode, createdAt: job.finishedAt });
      job.planSha256 = sha256;
     } catch (error) {
      job.status = "failed";
@@ -133,7 +136,7 @@ const server = createServer(async (req, res) => {
    return send(res, 201, { workspaceId: body.workspaceId, ready: true, files: await listFiles(body.workspaceId) }, origin);
   }
   if (req.method === "GET" && url.pathname === "/v1/workspaces") {
-   const registered = await Promise.all([...workspaces.keys()].map(async id => ({ id, files: await listFiles(id), plan: plans.get(id) ? { sha256: plans.get(id).sha256, createdAt: plans.get(id).createdAt } : null })));
+   const registered = await Promise.all([...workspaces.keys()].map(async id => ({ id, files: await listFiles(id), plan: plans.get(id) ? { sha256: plans.get(id).sha256, mode: plans.get(id).mode, createdAt: plans.get(id).createdAt } : null })));
    return send(res, 200, { workspaces: registered }, origin);
   }
   const fileMatch = url.pathname.match(/^\/v1\/workspaces\/([a-zA-Z0-9_-]{1,64})\/files$/);
@@ -158,15 +161,18 @@ const server = createServer(async (req, res) => {
    if (!idOk(body.workspaceId)) return send(res, 400, { error: "Invalid workspace id" }, origin);
    const cwd = await getWorkspace(body.workspaceId);
    const action = body.action;
-   if (!["init", "validate", "plan", "show", "apply"].includes(action)) return send(res, 400, { error: "Action not allowlisted" }, origin);
+   if (!["init", "fmt", "validate", "plan", "show", "apply", "destroy-plan", "apply-destroy"].includes(action)) return send(res, 400, { error: "Action not allowlisted" }, origin);
    if ([...jobs.values()].some(j => j.workspaceId === body.workspaceId && j.status === "running")) return send(res, 409, { error: "A job is already running for this workspace" }, origin);
-   if (action !== "init" && !((await stat(join(cwd, "main.tf")).catch(() => null))?.isFile())) return send(res, 409, { error: "main.tf is required in this workspace" }, origin);
+   if (!["init", "fmt"].includes(action) && !((await stat(join(cwd, "main.tf")).catch(() => null))?.isFile())) return send(res, 409, { error: "main.tf is required in this workspace" }, origin);
    const state = workspaceState.get(body.workspaceId);
-   if (action !== "init" && !state.init) return send(res, 409, { error: "Run init successfully for the current configuration first" }, origin);
-   if (action === "plan" && !state.validate) return send(res, 409, { error: "Run terraform validate successfully for the current configuration before planning" }, origin);
-   if (action === "show" || action === "apply") {
+   if (!["init", "fmt"].includes(action) && !state.init) return send(res, 409, { error: "Run init successfully for the current configuration first" }, origin);
+   if ((action === "plan" || action === "destroy-plan") && !state.validate) return send(res, 409, { error: "Run terraform validate successfully for the current configuration before planning" }, origin);
+   if (action === "show" || action === "apply" || action === "apply-destroy") {
     const savedPlan = plans.get(body.workspaceId);
-    if (!savedPlan || savedPlan.revision !== state.revision || body.planSha256 !== savedPlan.sha256 || (action === "apply" && body.approved !== true)) {
+    const requestedMode = action === "apply-destroy" ? "destroy" : "normal";
+    const isApply = action === "apply" || action === "apply-destroy";
+    const destroyApproved = requestedMode !== "destroy" || body.destroyApproved === true;
+    if (!savedPlan || savedPlan.revision !== state.revision || savedPlan.mode !== requestedMode || body.planSha256 !== savedPlan.sha256 || (isApply && body.approved !== true) || !destroyApproved) {
      return send(res, 409, { error: "Exact current plan SHA and explicit approval are required" }, origin);
     }
     if (createHash("sha256").update(await readFile(savedPlan.file)).digest("hex") !== savedPlan.sha256) return send(res, 409, { error: "Saved plan changed; generate a new plan" }, origin);
