@@ -76,6 +76,18 @@ const EXCLUDED = [
   "command output",
 ];
 
+function safeAgentOrigin(value: string): string {
+  try {
+    const parsed = new URL(value);
+    if (parsed.protocol !== "http:" || parsed.hostname !== "127.0.0.1" || parsed.port !== "4318") {
+      return "http://127.0.0.1:4318";
+    }
+    return "http://127.0.0.1:4318";
+  } catch {
+    return "http://127.0.0.1:4318";
+  }
+}
+
 export function buildSupportDiagnostics(input: DiagnosticInput): SupportDiagnostics {
   return {
     product: "InfraSim",
@@ -83,7 +95,7 @@ export function buildSupportDiagnostics(input: DiagnosticInput): SupportDiagnost
     exportedAt: input.exportedAt ?? new Date().toISOString(),
     privacy: { included: [...INCLUDED], excluded: [...EXCLUDED] },
     execution: {
-      agentUrl: input.agentUrl,
+      agentUrl: safeAgentOrigin(input.agentUrl),
       connected: input.connected,
       workspaceId: input.workspaceId,
       agentCapabilities: input.agentCapabilities ? { ...input.agentCapabilities } : null,
