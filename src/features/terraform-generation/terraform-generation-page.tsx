@@ -7,7 +7,8 @@ import {useActiveProjectId,useTopologyModel} from "@/features/topology/model";
 import {useWorkspaceSelection} from "@/lib/workspace/workspace-selection-store";
 import {validateTopology} from "@core/topology/validate";
 import {generateAwsTerraform,type GeneratedTerraformBundle} from "@core/terraform/generate-topology";
-import {saveGeneratedTerraformBundle,type StoredTerraformBundle} from "./bundle-store";\nimport {topologyFingerprint} from "./topology-fingerprint";
+import {saveGeneratedTerraformBundle,type StoredTerraformBundle} from "./bundle-store";
+import {topologyFingerprint} from "./topology-fingerprint";
 
 export function TerraformGenerationPage(){
  const projectId=useActiveProjectId();

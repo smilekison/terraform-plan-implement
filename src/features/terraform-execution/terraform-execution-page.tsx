@@ -10,7 +10,8 @@ import { loadPlanPolicies } from "@/lib/governance/policy-store";
 import { buildSupportDiagnostics } from "./support-diagnostics";
 import { ExecutionTargetScope, type ExecutionTargetMode } from "./components/execution-target-scope";
 import {useActiveProjectId,useTopologyModel} from "@/features/topology/model";
-import {loadGeneratedTerraformBundle,type StoredTerraformBundle} from "@/features/terraform-generation/bundle-store";\nimport {topologyFingerprint} from "@/features/terraform-generation/topology-fingerprint";
+import {loadGeneratedTerraformBundle,type StoredTerraformBundle} from "@/features/terraform-generation/bundle-store";
+import {topologyFingerprint} from "@/features/terraform-generation/topology-fingerprint";
 import {
   DEFAULT_WORKSPACE_ID,
   STARTER_CONFIGURATION,
