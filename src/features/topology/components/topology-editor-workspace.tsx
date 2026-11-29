@@ -51,7 +51,7 @@ export function TopologyEditorWorkspace(){
  const model=useMemo<Topology>(()=>({...topology,
   resources:nodes.map(node=>{
    const previous=topology.resources.find(resource=>resource.id===node.id);
-   return {...(previous??{}),id:node.id,name:node.data.label,kind:node.data.kind,region:node.data.region,status:node.data.status as ResourceStatus,cidr:node.data.cidr,x:node.position.x,y:node.position.y} as InfrastructureResource;
+   return {...(previous??{}),id:node.id,name:node.data.label,kind:node.data.kind,region:node.data.region,status:node.data.status as ResourceStatus,cidr:node.data.cidr,metadata:node.data.metadata,x:node.position.x,y:node.position.y} as InfrastructureResource;
   }),
   links:edges.map(edge=>({id:edge.id,source:edge.source,target:edge.target,protocol:typeof edge.label==="string"?edge.label:"TCP",port:edge.data?.port}))
  }),[topology,nodes,edges]);
@@ -186,8 +186,8 @@ export function TopologyEditorWorkspace(){
     ) : (
      <TopologyInspector
       node={selectedNode}
-      onRename={value=>updateSelected({label:value})}
-      onRegionChange={value=>updateSelected({region:value})}
+      onRename={value=>{if(value.trim())updateSelected({label:value});else setNotice("Resource name cannot be empty.");}}
+      onRegionChange={value=>{if(value.trim())updateSelected({region:value});else setNotice("Region cannot be empty.");}}
       onStatusChange={value=>updateSelected({status:value})}
       onCidrChange={value=>updateSelected({cidr:value||undefined})}
       onMetadataChange={value=>{try{const metadata=JSON.parse(value) as unknown;if(!metadata||Array.isArray(metadata)||typeof metadata!=="object"||Object.values(metadata).some(item=>typeof item!=="string"))throw new Error("Metadata must be a JSON object containing string values.");updateSelected({metadata:metadata as Record<string,string>});setNotice("Resource metadata saved.");}catch(error){setNotice(error instanceof Error?error.message:"Invalid metadata JSON.");}}}

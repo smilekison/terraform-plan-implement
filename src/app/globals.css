@@ -179,3 +179,10 @@
 .execution-target-ack input{margin-top:2px;accent-color:#80e0c1;flex:0 0 auto}
 .execution-target-hint{margin-top:7px;color:#e4c58d}
 @media(max-width:650px){.execution-target-modes{grid-template-columns:1fr}}
+
+/* Topology CRUD and architecture metadata controls */
+.topology-settings{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:-5px 0 13px;padding:10px 13px;background:#101a27;border:1px solid #26374a;border-radius:10px}
+.topology-settings-copy{display:flex;flex-direction:column;gap:4px;min-width:0}.topology-settings-copy strong{font-size:11px;color:#e4edf7}.topology-settings-copy span{font-size:9px;color:#8798ad;overflow-wrap:anywhere}
+.topology-settings-edit{display:grid;grid-template-columns:minmax(120px,1fr) minmax(180px,2fr) auto auto;gap:7px;align-items:center;flex:1;max-width:850px}
+.topology-inspector-actions{display:flex;gap:5px;align-items:center}
+@media(max-width:760px){.topology-settings{align-items:flex-start;flex-direction:column}.topology-settings-edit{width:100%;max-width:none;grid-template-columns:1fr 1fr}.topology-settings-edit .btn{justify-content:center}}
