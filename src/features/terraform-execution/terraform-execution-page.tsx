@@ -58,7 +58,7 @@ export function TerraformExecutionPage() {
  const [destroyApproval, setDestroyApproval] = useState(false);
  const [destroyConfirmOpen, setDestroyConfirmOpen] = useState(false);
  const [activeAction, setActiveAction] = useState<TerraformActionId>("init");
- const [completed, setCompleted] = useState<ActionId[]>([]);
+ const [completed, setCompleted] = useState<TerraformActionId[]>([]);
  const pollRef = useRef<ReturnType<typeof setTimeout> | null>(null);
  const client = useMemo(() => token ? createAgentClient(token) : null, [token]);
 
