@@ -1,7 +1,7 @@
 "use client";
-import {useCallback,useEffect,useMemo,useRef,useState} from "react";
+import {useCallback,useEffect,useMemo,useRef,useState} from "react";\nimport Link from "next/link";
 import {addEdge,useEdgesState,useNodesState,type Connection,type Edge,type Node} from "@xyflow/react";
-import {CheckCircle2,Download,Upload} from "lucide-react";
+import {CheckCircle2,Download,FileCode2,Upload} from "lucide-react";
 import {PageHeader} from "@/components/ui/page-header";
 import {downloadJson} from "@/lib/files/download-json";
 import {createStarterTopology,useActiveProjectId,useTopologyModel} from "../model";
@@ -162,7 +162,7 @@ export function TopologyEditorWorkspace(){
    <button className="btn" onClick={()=>downloadJson(model,"infrasim-topology.json")} disabled={!hydrated}><Download size={14}/>Export</button>
    <button className="btn" onClick={()=>{if(!window.confirm("Create a new blank architecture? Export the current topology first if you need a backup."))return;const fresh=createStarterTopology(projectId);setTopology({...fresh,name:"New architecture",description:""});setNodes([]);setEdges([]);setSelected(null);setSelectedEdgeId(null);setFocusNodeIds([]);setActivePreset(null);setNotice("New blank architecture created. The previous project topology was replaced.");}} disabled={!hydrated}>New architecture</button>
    <button className="btn" onClick={()=>{if(!nodes.length&&!edges.length)return;if(!window.confirm("Remove every resource and connection from this architecture?"))return;setNodes([]);setEdges([]);setSelected(null);setSelectedEdgeId(null);setFocusNodeIds([]);setNotice("Canvas cleared. The empty architecture is saved automatically.");}} disabled={!hydrated||(!nodes.length&&!edges.length)}>Clear canvas</button>
-   <button className="btn btn-primary" onClick={()=>setNotice(errors.length?`Validation found ${errors.length} errors and ${warnings.length} warnings. Review the checks.`:"Validation complete: no blocking architecture errors detected.")} disabled={!hydrated}><CheckCircle2 size={14}/>Validate</button>
+   <Link className="btn" href="/terraform/generate"><FileCode2 size={14}/>Generate Terraform</Link>\n   <button className="btn btn-primary" onClick={()=>setNotice(errors.length?`Validation found ${errors.length} errors and ${warnings.length} warnings. Review the checks.`:"Validation complete: no blocking architecture errors detected.")} disabled={!hydrated}><CheckCircle2 size={14}/>Validate</button>
   </div>}/>
   <TopologySettings name={topology.name} description={topology.description} onSave={(name,description)=>{setTopology(current=>updateTopologyDetails(current,{name,description}));setNotice("Architecture details saved.");}}/>
   <div className="topology-status-strip"><div><span className="topology-live-dot"/><strong>{activeProject?.name??"Active project"}</strong><span>Local design workspace</span></div><div className="topology-status-counts"><span><b>{nodes.length}</b> resources</span><span><b>{edges.length}</b> connections</span><span className={errors.length?"topology-error-text":""}><b>{errors.length}</b> errors</span><span className={warnings.length?"topology-warning-text":""}><b>{warnings.length}</b> warnings</span></div></div>

@@ -9,7 +9,7 @@ import { appendAuditEvent } from "@/lib/audit/audit-log";
 import { loadPlanPolicies } from "@/lib/governance/policy-store";
 import { buildSupportDiagnostics } from "./support-diagnostics";
 import { ExecutionTargetScope, type ExecutionTargetMode } from "./components/execution-target-scope";
-import {useActiveProjectId} from "@/features/topology/model";
+import {useActiveProjectId,useTopologyModel} from "@/features/topology/model";
 import {loadGeneratedTerraformBundle,type StoredTerraformBundle} from "@/features/terraform-generation/bundle-store";
 import {
   DEFAULT_WORKSPACE_ID,
@@ -58,7 +58,7 @@ export function TerraformExecutionPage() {
  const [policyResult, setPolicyResult] = useState<PolicyResult | null>(null);
  const [policies, setPolicies] = useState(defaultPlanPolicies);
  useEffect(() => { setPolicies(loadPlanPolicies()); }, []);
- useEffect(() => { try { setGeneratedBundle(loadGeneratedTerraformBundle(window.localStorage,projectId)); } catch { setGeneratedBundle(null); } }, [projectId]);
+ useEffect(() => { try { setGeneratedBundle(loadGeneratedTerraformBundle(window.localStorage,projectId)); } catch { setGeneratedBundle(null); } }, [projectId,currentTopology.updatedAt]);
  const [busy, setBusy] = useState(false);
  const [approval, setApproval] = useState(false);
  const [destroyApproval, setDestroyApproval] = useState(false);
@@ -200,7 +200,7 @@ export function TerraformExecutionPage() {
  }, [client, newFileName, files, sourceDirty, activeFile, workspaceId, workspaceRevision, invalidatePlan]);
 
  const importGeneratedBundle = useCallback(async () => {
-  if(!client||!generatedBundle)return;
+  if(!client||!generatedBundle)return;\n  if(!topologyHydrated||generatedBundle.topologyUpdatedAt!==currentTopology.updatedAt){setError("The saved Terraform bundle is stale. Regenerate it from the current topology before importing.");return;}
   const generatedFiles=generatedBundle.bundle.files.filter(file=>file.name.endsWith(".tf"));
   if(!generatedFiles.length){setError("The saved generated bundle contains no Terraform files.");return;}
   setBusy(true);setError("");setMessage("");
@@ -225,7 +225,7 @@ export function TerraformExecutionPage() {
    try{const refreshed=await client.listFiles(workspaceId);setFiles(refreshed.files);setWorkspaceRevision(refreshed.revision);}catch{}
    setError("Generated bundle import may be partial. Refresh the workspace and inspect its files before continuing. "+(reason instanceof Error?reason.message:"Import failed."));
   }finally{setBusy(false);}
- },[client,generatedBundle,workspaceId,projectId,invalidatePlan]);
+ },[client,generatedBundle,workspaceId,projectId,invalidatePlan,currentTopology.updatedAt,topologyHydrated]);
  const runAction = useCallback(async (action: TerraformActionId, sha?: string, approved?: boolean, destroyApproved?: boolean) => {
   if (!client) return;
   if (pollRef.current) clearTimeout(pollRef.current);
@@ -447,7 +447,7 @@ export function TerraformExecutionPage() {
     onSave={() => connected ? void save() : void connect(tokenInput)}
     onNewFileNameChange={setNewFileName}
     onAddFile={() => void addFile()}
-   generatedBundleAvailable={!!generatedBundle}
+   generatedBundleAvailable={!!generatedBundle&&topologyHydrated&&generatedBundle.topologyUpdatedAt===currentTopology.updatedAt}
    onImportGeneratedBundle={() => void importGeneratedBundle()}
    />
    <div style={{ display: "grid", gap: 14 }}>
