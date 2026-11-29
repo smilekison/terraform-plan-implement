@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Check, Circle, CircleCheck, Cloud, Code2, Copy, FileCode2, LoaderCircle, Play, RefreshCw, Rocket, Save, ShieldCheck, Terminal, Trash2, Wifi, WifiOff } from "lucide-react";
+import { AlertTriangle, Check, Circle, CircleCheck, Copy, FileCode2, LoaderCircle, RefreshCw, Save, ShieldCheck, Terminal, Wifi, WifiOff } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { AGENT_URL, createAgentClient, type AgentFile, type AgentJob } from "./agent-client";
 
@@ -29,8 +29,15 @@ resource "aws_s3_bucket" "example" {
   }
 }
 `;
-const ACTIONS = [{ id: "init", label: "terraform init", detail: "Download and lock provider dependencies" }, { id: "validate", label: "terraform validate", detail: "Check syntax and provider schema" }, { id: "plan", label: "terraform plan", detail: "Calculate proposed infrastructure changes" }, { id: "show", label: "terraform show -json", detail: "Inspect the exact saved plan artifact" }, { id: "apply", label: "terraform apply", detail: "Apply only the reviewed saved plan" }];
+const ACTIONS = [
+ { id: "init", label: "terraform init", detail: "Download and lock provider dependencies" },
+ { id: "validate", label: "terraform validate", detail: "Check syntax and provider schema" },
+ { id: "plan", label: "terraform plan", detail: "Calculate proposed infrastructure changes" },
+ { id: "show", label: "terraform show -json", detail: "Inspect the exact saved plan artifact" },
+ { id: "apply", label: "terraform apply", detail: "Apply only the reviewed saved plan" }
+];
 const workspaceId = "infrasim-default";
+type ActionId = "init" | "validate" | "plan" | "show" | "apply";
 
 export function TerraformExecutionPage() {
  const [token, setToken] = useState("");
@@ -46,7 +53,8 @@ export function TerraformExecutionPage() {
  const [planSha, setPlanSha] = useState("");
  const [busy, setBusy] = useState(false);
  const [approval, setApproval] = useState(false);
- const [activeAction, setActiveAction] = useState("init");
+ const [activeAction, setActiveAction] = useState<ActionId>("init");
+ const [completed, setCompleted] = useState<ActionId[]>([]);
  const pollRef = useRef<ReturnType<typeof setTimeout> | null>(null);
  const client = useMemo(() => token ? createAgentClient(token) : null, [token]);
 
@@ -59,23 +67,27 @@ export function TerraformExecutionPage() {
    await api.createWorkspace(workspaceId);
    await api.saveFile(workspaceId, "main.tf", source);
    const list = await api.listFiles(workspaceId);
-   setToken(candidate.trim()); setTokenInput(candidate.trim()); setFiles(list.files); setConnected(true);
-   setMessage("Connected to the local Terraform agent. Workspace is ready.");
+   setToken(candidate.trim()); setTokenInput(candidate.trim()); setFiles(list.files);
+   setCompleted([]); setPlan(null); setPlanSha(""); setJob(null); setApproval(false);
+   setConnected(true); setMessage("Connected to the local Terraform agent. Workspace is ready.");
   } catch (reason) { setError(reason instanceof Error ? reason.message : "Connection failed"); setConnected(false); }
   finally { setConnecting(false); }
  }, [source]);
 
- useEffect(() => { return () => { if (pollRef.current) clearTimeout(pollRef.current); }; }, []);
+ useEffect(() => () => { if (pollRef.current) clearTimeout(pollRef.current); }, []);
 
  const save = useCallback(async () => {
   if (!client) return;
   setBusy(true); setError(""); setMessage("");
-  try { const response = await client.saveFile(workspaceId, "main.tf", source); setFiles(response.files); setPlan(null); setPlanSha(""); setApproval(false); setMessage("main.tf saved to the local workspace."); }
-  catch (reason) { setError(reason instanceof Error ? reason.message : "Could not save Terraform configuration"); }
+  try {
+   const response = await client.saveFile(workspaceId, "main.tf", source);
+   setFiles(response.files); setPlan(null); setPlanSha(""); setApproval(false); setCompleted([]);
+   setMessage("main.tf saved. Run init again to reconcile providers, then validate and create a fresh plan.");
+  } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not save Terraform configuration"); }
   finally { setBusy(false); }
  }, [client, source]);
 
- const runAction = useCallback(async (action: string, sha?: string, approved?: boolean) => {
+ const runAction = useCallback(async (action: ActionId, sha?: string, approved?: boolean) => {
   if (!client) return;
   if (pollRef.current) clearTimeout(pollRef.current);
   setBusy(true); setError(""); setMessage(""); setActiveAction(action);
@@ -86,10 +98,19 @@ export function TerraformExecutionPage() {
      const current = await client.getJob(started.jobId); setJob(current);
      if (current.status === "running") { pollRef.current = setTimeout(poll, 1000); return; }
      setBusy(false);
-     if (current.status === "failed") { setError(`${action} failed (exit ${current.exitCode ?? "unknown"}). Review the command output below.`); return; }
+     if (current.status === "failed") { setError(`${action} failed (exit ${current.exitCode ?? "unknown"}). Review the command output below.`); setCompleted(previous => previous.filter(step => step !== action)); return; }
+     setCompleted(previous => {
+      const order: ActionId[] = ["init","validate","plan","show","apply"];
+      return Array.from(new Set([...previous.filter(step => order.indexOf(step) < order.indexOf(action)), action]));
+     });
      setMessage(`${action} completed successfully.`);
-     if (action === "plan" && current.planSha256) setPlanSha(current.planSha256);
-     if (action === "show") { try { setPlan(JSON.parse(current.output) as Record<string, unknown>); } catch { setError("Terraform show returned output that could not be parsed as JSON."); } }
+     if (action === "plan" && current.planSha256) { setPlanSha(current.planSha256); setPlan(null); }
+     if (action === "show") {
+      try {
+       const parsed = JSON.parse(current.output) as Record<string, unknown>;
+       setPlan(parsed); setApproval(false);
+      } catch { setError("Terraform show returned output that could not be parsed as JSON."); setPlan(null); }
+     }
      if (action === "apply") { setPlan(null); setPlanSha(""); setApproval(false); }
     } catch (reason) { setBusy(false); setError(reason instanceof Error ? reason.message : "Could not read job status"); }
    };
@@ -98,17 +119,27 @@ export function TerraformExecutionPage() {
  }, [client]);
 
  const resources = Array.isArray(plan?.resource_changes) ? plan.resource_changes as Array<{address?:string;type?:string;change?:{actions?:string[]}}> : [];
- const counts = resources.reduce((acc, item) => { const actions = item.change?.actions ?? []; if (actions.includes("create")) acc.add += 1; else if (actions.includes("delete") && actions.includes("create")) acc.replace += 1; else if (actions.includes("delete")) acc.destroy += 1; else if (actions.includes("update")) acc.update += 1; return acc; }, { add: 0, change: 0, destroy: 0, update: 0, replace: 0 });
- const planReady = !!planSha;
+ const counts = resources.reduce((acc, item) => {
+  const actions = item.change?.actions ?? [];
+  if (actions.length === 1 && actions[0] === "create") acc.add += 1;
+  else if (actions.length === 1 && actions[0] === "delete") acc.destroy += 1;
+  else if (actions.includes("delete") && actions.includes("create")) acc.replace += 1;
+  else if (actions.includes("update")) acc.update += 1;
+  return acc;
+ }, { add: 0, destroy: 0, update: 0, replace: 0 });
+ const canValidate = completed.includes("init");
+ const canPlan = completed.includes("validate");
+ const canShow = !!planSha && completed.includes("plan");
+ const canApply = !!plan && !!planSha && completed.includes("show");
 
  return <div className="page">
   <PageHeader eyebrow="Engineering / Terraform" title="Terraform execution" description="Run real Terraform commands through a localhost agent, inspect the saved plan, then approve an explicit apply." action={<span className="tag">Local execution · Preview</span>} />
   <div className="card" style={{ marginBottom: 15, borderColor: connected ? "#285b4c" : "#354052" }}>
    <div className="section-row"><div style={{ display: "flex", alignItems: "center", gap: 9 }}><span style={{ color: connected ? "#80e0c1" : "#8290a5" }}>{connected ? <Wifi size={18}/> : <WifiOff size={18}/>}</span><div><div className="card-title">Local execution agent</div><div className="card-sub">{connected ? "Agent authenticated · workspace in sync" : "Connect this browser to the agent running on your computer"}</div></div></div><span className="tag">{connected ? "Connected" : "Not connected"}</span></div>
    {!connected ? <div className="two-col" style={{ alignItems: "end" }}>
-    <div><label className="field-label" htmlFor="agent-token">Agent bearer token</label><input id="agent-token" className="field" type="password" autoComplete="off" value={tokenInput} onChange={e=>setTokenInput(e.target.value)} placeholder="Paste token printed by npm run agent"/><div className="card-sub" style={{ marginTop: 8 }}>The token is kept in memory only and is not stored in browser storage.</div></div>
-    <button className="btn btn-primary" disabled={connecting} onClick={()=>connect(tokenInput)}>{connecting ? <LoaderCircle size={14} className="spin"/> : <Wifi size={14}/>} Connect agent</button>
-   </div> : <div style={{display:"flex",gap:9,alignItems:"center",flexWrap:"wrap"}}><span className="tag">{AGENT_URL}</span><span className="card-sub">Workspace: {workspaceId}</span><button className="btn" onClick={()=>{setConnected(false);setToken("");setTokenInput("");setFiles([]);setJob(null);setPlan(null);setPlanSha("");}}>Disconnect</button><button className="btn" onClick={save} disabled={busy}><Save size={13}/> Save configuration</button></div>}
+    <div><label className="field-label" htmlFor="agent-token">Agent bearer token</label><input id="agent-token" className="field" type="password" autoComplete="off" value={tokenInput} onChange={e=>setTokenInput(e.target.value)} placeholder="Paste token printed by npm run agent"/><div className="card-sub" style={{ marginTop: 8 }}>The token stays in memory only; it is not saved to browser storage.</div></div>
+    <button className="btn btn-primary" disabled={connecting} onClick={()=>connect(tokenInput)}>{connecting ? <LoaderCircle size={14}/> : <Wifi size={14}/>} Connect agent</button>
+   </div> : <div style={{display:"flex",gap:9,alignItems:"center",flexWrap:"wrap"}}><span className="tag">{AGENT_URL}</span><span className="card-sub">Workspace: {workspaceId}</span><button className="btn" onClick={()=>{setConnected(false);setToken("");setTokenInput("");setFiles([]);setJob(null);setPlan(null);setPlanSha("");setCompleted([]);setApproval(false);}}>Disconnect</button><button className="btn" onClick={save} disabled={busy}><Save size={13}/> Save configuration</button></div>}
    {!connected && <div className="card-sub" style={{ marginTop: 12, lineHeight: 1.7 }}>Start the agent in your repository terminal with <code>npm run agent</code>. For a hosted InfraSim domain, set <code>INFRASIM_AGENT_ORIGINS</code> on the local agent to include that exact site origin before connecting.</div>}
   </div>
   {error && <div className="card" role="alert" style={{ marginBottom: 14, borderColor: "#70423d", color: "#f0a99a", fontSize: 11 }}><AlertTriangle size={14} style={{ verticalAlign: "middle" }}/> {error}</div>}
@@ -118,33 +149,33 @@ export function TerraformExecutionPage() {
     <div className="section-row"><div><div className="card-title">Configuration workspace</div><div className="card-sub">Edit the root module before sending it to your local agent.</div></div><span className="tag">HCL · main.tf</span></div>
     <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 9, flexWrap: "wrap" }}><span className="card-sub"><FileCode2 size={12} style={{ verticalAlign: "middle" }}/> main.tf · {new TextEncoder().encode(source).length.toLocaleString()} bytes</span><button className="btn" onClick={()=>navigator.clipboard?.writeText(source)}><Copy size={12}/> Copy</button><button className="btn" onClick={()=>setSource(STARTER)}><RefreshCw size={12}/> Reset sample</button></div>
     <textarea aria-label="Terraform main.tf editor" spellCheck={false} className="field" value={source} onChange={e=>setSource(e.target.value)} style={{ minHeight: 380, resize: "vertical", fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", fontSize: 11, lineHeight: 1.7, tabSize: 2, whiteSpace: "pre" }}/>
-    <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap" }}><button className="btn btn-primary" onClick={connected ? save : ()=>connect(tokenInput)} disabled={busy || connecting}><Save size={13}/> Save to local workspace</button><span className="card-sub" style={{ alignSelf: "center" }}>Only .tf files are accepted by this agent endpoint.</span></div>
+    <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap" }}><button className="btn btn-primary" onClick={connected ? save : ()=>connect(tokenInput)} disabled={busy || connecting}><Save size={13}/> Save to local workspace</button><span className="card-sub" style={{ alignSelf: "center" }}>Only .tf files are accepted by the current agent endpoint.</span></div>
     {files.length > 0 && <div className="card-sub" style={{ marginTop: 11 }}>Local files: {files.map(file=>`${file.name} (${file.size.toLocaleString()} B)`).join(" · ")}</div>}
    </section>
    <div style={{ display: "grid", gap: 14 }}>
     <section className="card">
-     <div className="section-row"><div><div className="card-title">Execution pipeline</div><div className="card-sub">Each step unlocks the next after a successful command.</div></div><Terminal size={17} color="#80e0c1"/></div>
+     <div className="section-row"><div><div className="card-title">Execution pipeline</div><div className="card-sub">Prerequisites are enforced by both the UI and local agent.</div></div><Terminal size={17} color="#80e0c1"/></div>
      <div style={{ display: "grid", gap: 8 }}>
-      {ACTIONS.map((item, index)=>{const complete = !!job && (job.action===item.id && job.status==="succeeded" || (["init","validate","plan","show"].indexOf(item.id) < ["init","validate","plan","show"].indexOf(job.action) && job.status==="succeeded"));const current=activeAction===item.id && busy;return <div key={item.id} style={{ display:"flex",alignItems:"center",gap:10,padding:"10px",border:"1px solid #263648",borderRadius:9,background:current?"#18283a":"#101923" }}><div style={{color:complete?"#80e0c1":current?"#79a9ff":"#617187"}}>{complete?<CircleCheck size={17}/>:current?<LoaderCircle size={17}/>:<Circle size={17}/>}</div><div style={{flex:1}}><div style={{fontSize:11,fontWeight:700}}>{item.label}</div><div className="card-sub">{item.detail}</div></div><button className="btn" disabled={!connected || busy || (item.id==="validate"&&!job) || (item.id==="plan"&&!job) || (item.id==="show"&&!planReady) || (item.id==="apply"&&!planReady)} onClick={()=>item.id==="show"?runAction("show",planSha):item.id==="apply"?setApproval(true):runAction(item.id)}>{item.id==="apply"?"Review apply":item.id==="show"?"Inspect":item.id==="init"?"Run init":item.id==="validate"?"Validate":"Create plan"}</button></div>})}
+      {ACTIONS.map(item=>{const done=completed.includes(item.id as ActionId);const current=activeAction===item.id && busy;const allowed=item.id==="init" ? true : item.id==="validate" ? canValidate : item.id==="plan" ? canPlan : item.id==="show" ? canShow : canApply;return <div key={item.id} style={{ display:"flex",alignItems:"center",gap:10,padding:"10px",border:"1px solid #263648",borderRadius:9,background:current?"#18283a":"#101923" }}><div style={{color:done?"#80e0c1":current?"#79a9ff":"#617187"}}>{done?<CircleCheck size={17}/>:current?<LoaderCircle size={17}/>:<Circle size={17}/>}</div><div style={{flex:1,minWidth:0}}><div style={{fontSize:11,fontWeight:700}}>{item.label}</div><div className="card-sub">{item.detail}</div></div><button className="btn" disabled={!connected || busy || !allowed} onClick={()=>item.id==="show"?runAction("show",planSha):item.id==="apply"?setApproval(true):runAction(item.id as ActionId)}>{item.id==="apply"?"Review apply":item.id==="show"?"Inspect":item.id==="init"?"Run init":item.id==="validate"?"Validate":"Create plan"}</button></div>})}
      </div>
-     <div className="card-sub" style={{ marginTop: 12, lineHeight: 1.6 }}>Apply is only enabled after a saved plan exists. The agent checks the plan SHA-256 and requires explicit approval before invoking Terraform.</div>
+     <div className="card-sub" style={{ marginTop: 12, lineHeight: 1.6 }}>Editing and saving configuration invalidates the current plan and resets prerequisite completion. Apply always uses the exact saved plan artifact, not a fresh implicit plan.</div>
     </section>
     <section className="card">
-     <div className="section-row"><div><div className="card-title">Command output</div><div className="card-sub">Live job output · Refreshes every second while running</div></div><Terminal size={16} color="#80e0c1"/></div>
+     <div className="section-row"><div><div className="card-title">Command output</div><div className="card-sub">Job output · refreshed once per second while running</div></div><Terminal size={16} color="#80e0c1"/></div>
      <pre aria-live="polite" style={{ background:"#080d14",border:"1px solid #253446",borderRadius:9,padding:13,minHeight:170,maxHeight:350,overflow:"auto",whiteSpace:"pre-wrap",wordBreak:"break-word",fontSize:10,lineHeight:1.6,color:"#b8c8da" }}>{job?.output || "No Terraform command has been run yet."}</pre>
      {job && <div className="card-sub" style={{ marginTop: 8 }}>Job {job.id} · {job.status} · exit {job.exitCode ?? "running"}</div>}
     </section>
     {plan && <section className="card">
-     <div className="section-row"><div><div className="card-title">Reviewed execution plan</div><div className="card-sub">Resource changes parsed from terraform show -json</div></div><ShieldCheck color="#80e0c1"/></div>
+     <div className="section-row"><div><div className="card-title">Reviewed execution plan</div><div className="card-sub">Resource actions parsed from terraform show -json</div></div><ShieldCheck color="#80e0c1"/></div>
      <div className="three-col">{[{label:"Add",value:counts.add},{label:"Change",value:counts.update},{label:"Destroy",value:counts.destroy}].map(x=><div key={x.label} className="card" style={{padding:12}}><div className="card-sub">{x.label}</div><div className="stat-value" style={{fontSize:22,marginTop:6}}>{x.value}</div></div>)}</div>
-     <div style={{ marginTop: 13, display:"grid",gap:7 }}>{resources.slice(0,20).map((r,i)=><div key={r.address||i} style={{display:"flex",justifyContent:"space-between",gap:12,fontSize:10,borderBottom:"1px solid #202b3a",padding:"8px 0"}}><code>{r.address||r.type||"Resource"}</code><span className="tag">{(r.change?.actions||[]).join(" → ")}</span></div>)}</div>
+     {counts.replace > 0 && <div className="card-sub" style={{marginTop:10}}>Replacement actions: {counts.replace}</div>}
+     <div style={{ marginTop: 13, display:"grid",gap:7 }}>{resources.slice(0,30).map((r,i)=><div key={r.address||i} style={{display:"flex",justifyContent:"space-between",gap:12,fontSize:10,borderBottom:"1px solid #202b3a",padding:"8px 0"}}><code>{r.address||r.type||"Resource"}</code><span className="tag">{(r.change?.actions||[]).join(" → ")}</span></div>)}</div>
      {planSha && <div className="card-sub" style={{marginTop:12,wordBreak:"break-all"}}>Plan SHA-256: {planSha}</div>}
-     <label style={{display:"flex",gap:9,alignItems:"center",fontSize:10,marginTop:14}}><input type="checkbox" checked={approval} onChange={e=>setApproval(e.target.checked)}/> I have reviewed this exact plan and authorize applying it to the configured cloud account.</label>
-     <button className="btn btn-primary" style={{marginTop:12}} disabled={!approval || busy || !connected} onClick={()=>setApproval(true)}>Confirm apply approval</button>
+     <label style={{display:"flex",gap:9,alignItems:"center",fontSize:10,marginTop:14}}><input type="checkbox" checked={approval} onChange={e=>setApproval(e.target.checked)}/> I reviewed the resources, actions, account, and region in this exact plan.</label>
     </section>}
-    {approval && plan && <div className="card" style={{borderColor:"#795c34"}}><div style={{fontSize:12,fontWeight:700,color:"#efc17c"}}>Final apply confirmation</div><div className="card-sub" style={{lineHeight:1.6,marginTop:7}}>This will change real infrastructure and may incur charges or cause downtime. Confirm only if this workspace, account, region, and plan are correct.</div><div style={{display:"flex",gap:8,marginTop:12}}><button className="btn btn-primary" onClick={()=>runAction("apply",planSha,true)} disabled={busy}>Apply reviewed plan</button><button className="btn" onClick={()=>setApproval(false)}>Cancel</button></div></div>}
+    {approval && canApply && <div className="card" style={{borderColor:"#795c34"}}><div style={{fontSize:12,fontWeight:700,color:"#efc17c"}}>Final apply confirmation</div><div className="card-sub" style={{lineHeight:1.6,marginTop:7}}>Applying changes real infrastructure and may incur charges or cause downtime. Confirm the AWS account, permissions, region, and plan before proceeding.</div><div style={{display:"flex",gap:8,marginTop:12}}><button className="btn btn-primary" onClick={()=>runAction("apply",planSha,true)} disabled={!approval || busy}>Apply reviewed plan</button><button className="btn" onClick={()=>setApproval(false)}>Cancel</button></div></div>}
    </div>
   </div>
-  <div className="card" style={{marginTop:15,borderColor:"#604b2e"}}><div style={{display:"flex",gap:9,alignItems:"center"}}><AlertTriangle size={17} color="#efc17c"/><div className="card-title">Execution safety notice</div></div><div className="card-sub" style={{lineHeight:1.7,marginTop:9}}>Developer preview. Terraform providers and modules execute code on your computer. Use only trusted configurations and pinned provider/module versions. This single-user local agent is not a production multi-tenant runner: it does not yet provide durable audit logs, policy-as-code, remote worker isolation, cancellation, or state backup/restore. The agent inherits AWS credentials/profile environment variables from the computer that starts it.</div></div>
+  <div className="card" style={{marginTop:15,borderColor:"#604b2e"}}><div style={{display:"flex",gap:9,alignItems:"center"}}><AlertTriangle size={17} color="#efc17c"/><div className="card-title">Execution safety notice</div></div><div className="card-sub" style={{lineHeight:1.7,marginTop:9}}>Developer preview. Terraform providers and modules execute code on your computer. Use only trusted configurations and pinned versions. This single-user local agent is not a production multi-tenant runner: it does not yet provide durable audit logs, policy-as-code, remote worker isolation, cancellation, or state backup/restore. The agent inherits AWS credentials/profile environment variables from the computer that starts it. This workspace does not accept .tfvars files; inject provider credentials through the local environment and never hard-code secrets.</div></div>
  </div>;
 }
