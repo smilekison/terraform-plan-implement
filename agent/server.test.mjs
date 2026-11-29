@@ -12,14 +12,21 @@ async function withAgent(run) {
  const mockTerraform = join(root, "mock-terraform");
  await writeFile(mockTerraform, '#!/usr/bin/env node\nimport fs from "node:fs";\nconst args=process.argv.slice(2);\nif(args[0]==="plan"){const out=args.find(arg=>arg.startsWith("-out="));if(out){fs.mkdirSync(".infrasim",{recursive:true});fs.writeFileSync(out.slice(5),"mock-binary-plan");}process.exit(2);}\nif(args[0]==="show"){process.stdout.write(JSON.stringify({format_version:"1.2",resource_changes:[]}));process.exit(0);}\nprocess.exit(0);\n', { mode: 0o700 });
  await chmod(mockTerraform, 0o700);
- const child = spawn(process.execPath, ["agent/server.mjs"], { env: { ...process.env, TERRAFORM_BINARY: mockTerraform, INFRASIM_AGENT_PORT: String(port), INFRASIM_AGENT_TOKEN: "test-token", INFRASIM_AGENT_WORKSPACE_ROOT: root }, stdio: "ignore" });
+ const child = spawn(process.execPath, ["agent/server.mjs"], { env: { ...process.env, TERRAFORM_BINARY: mockTerraform, INFRASIM_AGENT_PORT: String(port), INFRASIM_AGENT_TOKEN: "test-token", INFRASIM_AGENT_WORKSPACE_ROOT: root }, stdio: ["ignore", "pipe", "pipe"] });
+ const exited = once(child, "exit");
+ let stderr = "";
+ child.stderr.on("data", chunk => { stderr = (stderr + chunk.toString()).slice(-4000); });
  const base = "http://127.0.0.1:" + port;
  try {
   const start = Date.now(); let response;
-  while (Date.now() - start < 5000) { try { response = await fetch(base + "/health"); if (response.ok) break; } catch {} await new Promise(r => setTimeout(r, 50)); }
-  assert.ok(response?.ok);
+  while (Date.now() - start < 5000) { try { response = await fetch(base + "/health"); if (response.ok) break; } catch {} if (child.exitCode !== null) break; await new Promise(r => setTimeout(r, 50)); }
+  assert.ok(response?.ok, "Agent failed to start: " + (stderr || "no health response"));
   return await run({ base, root, headers: { authorization: "Bearer test-token", "content-type": "application/json" } });
- } finally { child.kill("SIGTERM"); await once(child, "exit").catch(() => {}); await rm(root, { recursive: true, force: true }); }
+ } finally {
+  if (child.exitCode === null && child.signalCode === null) child.kill("SIGTERM");
+  await exited.catch(() => {});
+  await rm(root, { recursive: true, force: true });
+ }
 }
 
 test("health is public; workspace APIs require bearer auth; only safe Terraform files can be written", async () => withAgent(async ({ base, root, headers }) => {
