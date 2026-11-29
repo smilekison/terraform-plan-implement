@@ -161,9 +161,10 @@ const server = createServer(async (req, res) => {
   const url = new URL(req.url || "/", "http://127.0.0.1");
   if (req.method === "POST" && url.pathname === "/v1/workspaces") {
    const body = await readBody(req);
+   const created = !workspaces.has(body.workspaceId);
    await getWorkspace(body.workspaceId);
-   await recordEvent("workspace.connected", body.workspaceId, "Workspace connected");
-   return send(res, 201, { workspaceId: body.workspaceId, ready: true, files: await listFiles(body.workspaceId) }, origin);
+   await recordEvent(created ? "workspace.connected" : "workspace.reconnected", body.workspaceId, created ? "Workspace connected" : "Workspace reconnected");
+   return send(res, created ? 201 : 200, { workspaceId: body.workspaceId, ready: true, files: await listFiles(body.workspaceId) }, origin);
   }
   if (req.method === "GET" && url.pathname === "/v1/audit") {
     const workspaceId = url.searchParams.get("workspaceId") || "";
@@ -195,7 +196,9 @@ const server = createServer(async (req, res) => {
    if (Buffer.byteLength(body.content, "utf8") > 1024 * 1024) return send(res, 413, { error: "Terraform file exceeds 1 MB" }, origin);
    if (body.content.includes("\u0000")) return send(res, 400, { error: "Binary content is not allowed" }, origin);
    if ([...jobs.values()].some(job => job.workspaceId === fileMatch[1] && job.status === "running")) return send(res, 409, { error: "Workspace files cannot be changed while a Terraform job is running" }, origin);
-   const cwd = await getWorkspace(fileMatch[1]);
+   const workspacePath = workspaces.get(fileMatch[1]);
+   if (!workspacePath) return send(res, 404, { error: "Workspace has not been registered" }, origin);
+   const cwd = workspacePath;
    const target = join(cwd, body.name);
    const prior = await lstat(target).catch(() => null);
    if (prior?.isSymbolicLink() || (prior && !prior.isFile())) return send(res, 409, { error: "Target is not a regular file" }, origin);

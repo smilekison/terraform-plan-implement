@@ -131,3 +131,29 @@ test("unsupported agent operations fail closed with an explicit capability error
  assert.equal(response.status, 400);
  assert.match((await response.json()).error, /not allowlisted/i);
 }));
+
+test("file writes cannot implicitly create an unregistered workspace", async () => withAgent(async ({ base, headers }) => {
+ const response = await fetch(base + "/v1/workspaces/not-registered/files", {
+  method: "POST", headers,
+  body: JSON.stringify({ name: "main.tf", content: 'terraform { required_version = ">= 1.5.0" }' })
+ });
+ assert.equal(response.status, 404);
+ assert.match((await response.json()).error, /has not been registered/i);
+}));
+
+test("reconnecting a registered workspace is idempotent and preserves its files", async () => withAgent(async ({ base, headers }) => {
+ const register = () => fetch(base + "/v1/workspaces", {
+  method: "POST", headers,
+  body: JSON.stringify({ workspaceId: "reconnect-safe" })
+ });
+ assert.equal((await register()).status, 201);
+ await fetch(base + "/v1/workspaces/reconnect-safe/files", {
+  method: "POST", headers,
+  body: JSON.stringify({ name: "main.tf", content: 'terraform { required_version = ">= 1.5.0" }' })
+ });
+ const response = await register();
+ assert.equal(response.status, 200);
+ assert.equal((await response.json()).files.some(file => file.name === "main.tf"), true);
+ const loaded = await fetch(base + "/v1/workspaces/reconnect-safe/files/main.tf", { headers });
+ assert.match((await loaded.json()).content, /required_version/);
+}));
