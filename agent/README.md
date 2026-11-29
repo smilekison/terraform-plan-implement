@@ -1,26 +1,64 @@
 # InfraSim Local Terraform Agent (experimental)
-A separate localhost-only process. It is not part of Next.js and must never be exposed publicly.
+
+A separate localhost-only process. The Next.js app never executes shell commands and never receives cloud credentials.
 
 ## Requirements
-Node.js 22+, Terraform CLI on PATH, and reviewed Terraform configuration in a managed workspace. Cloud credentials are inherited from the agent process environment; prefer short-lived role credentials.
 
-## Start
+- Node.js 22.12+ and npm 10+
+- Terraform CLI installed and available on the agent process PATH
+- A reviewed Terraform root module
+- Cloud credentials configured on the same computer that starts the agent (AWS environment credentials or an AWS profile are passed through)
+
+## Start the application and agent
+
+Terminal 1:
+```bash
+npm install
+npm run dev
+```
+
+Terminal 2:
 ```bash
 npm run agent
 ```
-The agent binds only to 127.0.0.1:4318, prints a bearer token at startup, and stores files under ~/.infrasim/workspaces. Configure INFRASIM_AGENT_TOKEN, INFRASIM_AGENT_PORT, INFRASIM_AGENT_WORKSPACE_ROOT and exact comma-separated INFRASIM_AGENT_ORIGINS as needed. Never bind to 0.0.0.0 or proxy this port to the internet.
 
-## API
-Except GET /health, requests require Authorization: Bearer <token>.
-- POST /v1/workspaces: {"workspaceId":"demo"}
-- POST /v1/jobs: {"workspaceId":"demo","action":"init|validate|plan|show|apply"}
-- GET /v1/jobs/:jobId
-- GET /v1/workspaces
+The agent binds only to `127.0.0.1:4318`, prints a randomly generated bearer token, and stores workspace files below `~/.infrasim/workspaces`. Copy the token into the Terraform execution page. The web app keeps it in memory only.
 
-Commands are allowlisted, spawned without a shell, use a 15-minute timeout, cap logs at 1 MB and enforce one running job per workspace. The only writable path is a generated workspace below the configured root. Terraform configuration is executable code: review it and trust its provider/module sources before execution.
+For a local browser at `http://localhost:3000`, the default CORS allowlist is already configured. For a hosted web app, explicitly add its exact HTTPS origin:
+```bash
+INFRASIM_AGENT_ORIGINS="https://your-infrasim-domain.example" npm run agent
+```
+Never use a wildcard origin, bind to `0.0.0.0`, publish port 4318, or proxy this agent to the internet.
 
-## Workflow
-Register workspace, place main.tf in it, then run init → validate → plan. The plan is saved to .infrasim/approved.tfplan and SHA-256 is returned. Review with show using the exact planSha256, then apply only with that exact SHA and approved:true. Terraform handles backend state locking. Agent approval metadata is memory-only; restart invalidates approvals and requires a new plan.
+## First execution
 
-## Important limitations
-Developer preview only. No multi-user RBAC, signed approvals, durable audit events, policy-as-code gates, state backup/restore, job cancellation, production worker isolation or production support. Do not use it for production infrastructure. Never send secrets in request bodies. The agent passes a restricted set of AWS credential environment variables to Terraform and does not accept arbitrary commands or paths.
+1. Open **Terraform execution** in InfraSim.
+2. Paste the bearer token printed by the local agent, then click **Connect agent**.
+3. Review the sample `main.tf` (it creates an AWS S3 bucket with a placeholder name) or replace it with your own reviewed root module.
+4. Save configuration to the local workspace.
+5. Run `terraform init`, then `terraform validate`, then create a `terraform plan`.
+6. Inspect the saved binary plan through `terraform show -json`. Review the resource addresses, action counts, cloud account, and region.
+7. Tick the review acknowledgement, then use the separate final **Apply reviewed plan** confirmation only when you intend to mutate real infrastructure.
+
+The plan is saved as `.infrasim/approved.tfplan`. InfraSim displays its SHA-256 and sends that exact hash with show/apply requests. The agent re-hashes the saved plan before either operation and only accepts apply with `approved: true`. Configuration changes invalidate the displayed approval and require a new plan.
+
+## Agent API
+
+All routes except `GET /health` require `Authorization: Bearer <token>`.
+
+- `POST /v1/workspaces` — create/register a workspace
+- `GET /v1/workspaces` — list in-memory registered workspaces
+- `GET /v1/workspaces/:id/files` — list supported Terraform files
+- `POST /v1/workspaces/:id/files` — write a UTF-8 `.tf` file (simple filename only, 1 MB maximum)
+- `POST /v1/jobs` — start an allowlisted `init|validate|plan|show|apply` command
+- `GET /v1/jobs/:jobId` — retrieve status and capped output
+
+The agent uses `spawn` with `shell: false`, has a 15-minute job timeout, caps output at 1 MB, permits only one running job per workspace, and exposes no arbitrary command or path input. File writes invalidate the saved plan hash.
+
+## Important limitations and safety
+
+This is a single-user developer preview, not a production runner. Terraform providers, provisioners and modules are executable code; only execute configurations and sources you trust. Pin providers and modules, inspect configuration, and prefer short-lived cloud credentials with least privilege. Do not commit secrets or hard-code credentials.
+
+The current UI uploads only `.tf` source files; it rejects `.tfvars`, secret files and binary files. Pass provider credentials through the environment/profile of the local agent. The agent currently forwards a limited set of AWS credential and region environment variables.
+
+Job and approval metadata are in memory. Restarting the agent invalidates registered jobs and saved-plan approvals; run init/validate/plan again. This preview does not yet implement multi-user RBAC, signed approval records, durable audit events, policy-as-code gates, state backup/restore, remote worker isolation, job cancellation, remote execution, or a production support boundary. Do not use it as a production multi-tenant deployment service.
