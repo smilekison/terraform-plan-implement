@@ -58,6 +58,8 @@ export function TerraformExecutionPage() {
  const [message, setMessage] = useState("");
  const [error, setError] = useState("");
  const [source, setSource] = useState(STARTER);
+ const [workspaceRevision, setWorkspaceRevision] = useState<number | null>(null);
+ const [sourceDirty, setSourceDirty] = useState(false);
  const [files, setFiles] = useState<AgentFile[]>([]);
  const [job, setJob] = useState<AgentJob | null>(null);
  const [recentJobs, setRecentJobs] = useState<Array<Omit<AgentJob, "output"> & {outputPreview:string}>>([]);
@@ -86,8 +88,8 @@ export function TerraformExecutionPage() {
    const health = await api.health();
    await api.createWorkspace(selectedWorkspace);
    const existingMain = await api.readFile(selectedWorkspace, "main.tf");
-   if (existingMain) setSource(existingMain.content);
-   else await api.saveFile(selectedWorkspace, "main.tf", source);
+   if (existingMain) { setSource(existingMain.content); setWorkspaceRevision(existingMain.revision); setSourceDirty(false); }
+   else { const initial = await api.saveFile(selectedWorkspace, "main.tf", source, 0); setWorkspaceRevision(initial.revision); setSourceDirty(false); }
    const list = await api.listFiles(selectedWorkspace);
    const jobHistory = await api.listJobs(selectedWorkspace);
    setAgentCapabilities(health.capabilities ?? null); setWorkspaceId(selectedWorkspace); setToken(candidate.trim()); setTokenInput(candidate.trim()); setFiles(list.files); setRecentJobs(jobHistory.jobs); appendAuditEvent({type:"workspace.created",actor:"local-user",workspaceId:selectedWorkspace,summary:"Connected local Terraform workspace"});
@@ -104,12 +106,12 @@ export function TerraformExecutionPage() {
   if (!client) return;
   setBusy(true); setError(""); setMessage("");
   try {
-   const response = await client.saveFile(workspaceId, "main.tf", source);
-   setFiles(response.files); appendAuditEvent({type:"configuration.saved",actor:"local-user",workspaceId,summary:"Saved main.tf configuration"}); setPlan(null); setPlanSha(""); setPlanMode("normal"); setPolicyResult(null); setApproval(false); setDestroyApproval(false); setDestroyConfirmOpen(false); setCompleted([]);
+   const response = await client.saveFile(workspaceId, "main.tf", source, workspaceRevision ?? 0);
+   setFiles(response.files); setWorkspaceRevision(response.revision); setSourceDirty(false); appendAuditEvent({type:"configuration.saved",actor:"local-user",workspaceId,summary:"Saved main.tf configuration"}); setPlan(null); setPlanSha(""); setPlanMode("normal"); setPolicyResult(null); setApproval(false); setDestroyApproval(false); setDestroyConfirmOpen(false); setCompleted([]);
    setMessage("main.tf saved. Run init again to reconcile providers, then validate and create a fresh plan.");
   } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not save Terraform configuration"); }
   finally { setBusy(false); }
- }, [client, source, workspaceId]);
+ }, [client, source, workspaceId, workspaceRevision]);
 
  const runAction = useCallback(async (action: ActionId, sha?: string, approved?: boolean, destroyApproved?: boolean) => {
   if (!client) return;
@@ -186,9 +188,9 @@ export function TerraformExecutionPage() {
   {message && <div className="card" role="status" style={{ marginBottom: 14, color: "#80e0c1", fontSize: 11 }}><Check size={14} style={{ verticalAlign: "middle" }}/> {message}</div>}
   <div className="two-col" style={{ alignItems: "start" }}>
    <section className="card">
-    <div className="section-row"><div><div className="card-title">Configuration workspace</div><div className="card-sub">Edit the root module before sending it to your local agent.</div></div><span className="tag">HCL · main.tf</span></div>
+    <div className="section-row"><div><div className="card-title">Configuration workspace</div><div className="card-sub">Edit the root module before sending it to your local agent.</div></div><span className="tag">HCL · main.tf</span><span className={sourceDirty?"status warn":"status"}>{sourceDirty?"Unsaved edits":"Saved"}</span></div>
     <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 9, flexWrap: "wrap" }}><span className="card-sub"><FileCode2 size={12} style={{ verticalAlign: "middle" }}/> main.tf · {new TextEncoder().encode(source).length.toLocaleString()} bytes</span><button className="btn" onClick={()=>navigator.clipboard?.writeText(source)}><Copy size={12}/> Copy</button><button className="btn" onClick={()=>setSource(STARTER)}><RefreshCw size={12}/> Reset sample</button></div>
-    <textarea aria-label="Terraform main.tf editor" spellCheck={false} className="field" value={source} onChange={e=>setSource(e.target.value)} style={{ minHeight: 380, resize: "vertical", fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", fontSize: 11, lineHeight: 1.7, tabSize: 2, whiteSpace: "pre" }}/>
+    <textarea aria-label="Terraform main.tf editor" spellCheck={false} className="field" value={source} onChange={e=>{setSource(e.target.value);setSourceDirty(true);}} style={{ minHeight: 380, resize: "vertical", fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", fontSize: 11, lineHeight: 1.7, tabSize: 2, whiteSpace: "pre" }}/>
     <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap" }}><button className="btn btn-primary" onClick={connected ? save : ()=>connect(tokenInput)} disabled={busy || connecting}><Save size={13}/> Save to local workspace</button><span className="card-sub" style={{ alignSelf: "center" }}>Only .tf files are accepted by the current agent endpoint.</span></div>
     {files.length > 0 && <div className="card-sub" style={{ marginTop: 11 }}>Local files: {files.map(file=>`${file.name} (${file.size.toLocaleString()} B)`).join(" · ")}</div>}
    </section>
@@ -198,7 +200,7 @@ export function TerraformExecutionPage() {
      <div style={{ display: "grid", gap: 8 }}>
       {ACTIONS.map(item=>{const done=completed.includes(item.id as ActionId);const current=activeAction===item.id && busy;const allowed=item.id==="fmt" || item.id==="init" ? true : item.id==="validate" ? canValidate : item.id==="plan" || item.id==="destroy-plan" ? canPlan : item.id==="show" ? canShow && planMode==="normal" : item.id==="show-destroy" ? canShowDestroy && planMode==="destroy" : item.id==="apply" ? canApply : item.id==="apply-destroy" ? canApplyDestroy : false;return <div key={item.id} style={{ display:"flex",alignItems:"center",gap:10,padding:"10px",border:"1px solid #263648",borderRadius:9,background:current?"#18283a":"#101923" }}><div style={{color:done?"#80e0c1":current?"#79a9ff":"#617187"}}>{done?<CircleCheck size={17}/>:current?<LoaderCircle size={17}/>:<Circle size={17}/>}</div><div style={{flex:1,minWidth:0}}><div style={{fontSize:11,fontWeight:700}}>{item.label}</div><div className="card-sub">{item.detail}</div></div><button className="btn" disabled={!connected || busy || !allowed} onClick={()=>item.id==="show"||item.id==="show-destroy"?runAction(item.id as ActionId,planSha):item.id==="apply"?setApproval(true):item.id==="apply-destroy"?setDestroyConfirmOpen(true):runAction(item.id as ActionId)}>{item.id==="apply"||item.id==="apply-destroy"?"Review":item.id==="show"||item.id==="show-destroy"?"Inspect":item.id==="fmt"?"Check formatting":item.id==="init"?"Run init":item.id==="validate"?"Validate":item.id==="destroy-plan"?"Plan destroy":"Create plan"}</button></div>})}
      </div>
-     <div className="card-sub" style={{ marginTop: 12, lineHeight: 1.6 }}>Editing and saving configuration invalidates the current plan and resets prerequisite completion. Apply always uses the exact saved plan artifact, not a fresh implicit plan.</div>
+     <div className="card-sub" style={{ marginTop: 12, lineHeight: 1.6 }}>Editing configuration marks the editor as unsaved. Saving uses the last server revision; if another browser or process has changed the workspace, the save is rejected so changes are not silently overwritten. Every successful save invalidates the current plan and resets prerequisites. Apply always uses the exact saved plan artifact, not a fresh implicit plan.</div>
     </section>
     <section className="card">
      <div className="section-row"><div><div className="card-title">Command output</div><div className="card-sub">Job output · refreshed once per second while running</div></div><Terminal size={16} color="#80e0c1"/></div>

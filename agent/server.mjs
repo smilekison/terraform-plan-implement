@@ -186,7 +186,7 @@ const server = createServer(async (req, res) => {
     if (!entry) return send(res, 404, { error: "Terraform file not found" }, origin);
     if (entry.isSymbolicLink() || !entry.isFile()) return send(res, 409, { error: "Target is not a regular file" }, origin);
     if (entry.size > 1024 * 1024) return send(res, 413, { error: "Terraform file exceeds 1 MB" }, origin);
-    return send(res, 200, { name, content: await readFile(target, "utf8"), size: entry.size }, origin);
+    return send(res, 200, { name, content: await readFile(target, "utf8"), size: entry.size, revision: workspaceState.get(workspaceId)?.revision ?? 0 }, origin);
    }
    const fileMatch = url.pathname.match(/^\/v1\/workspaces\/([a-zA-Z0-9_-]{1,64})\/files$/);
   if (fileMatch && req.method === "GET") return send(res, 200, { files: await listFiles(fileMatch[1]) }, origin);
@@ -202,12 +202,15 @@ const server = createServer(async (req, res) => {
    const target = join(cwd, body.name);
    const prior = await lstat(target).catch(() => null);
    if (prior?.isSymbolicLink() || (prior && !prior.isFile())) return send(res, 409, { error: "Target is not a regular file" }, origin);
+   const suppliedRevision = body.expectedRevision;
+   if (prior && (typeof suppliedRevision !== "number" || !Number.isInteger(suppliedRevision) || suppliedRevision !== workspaceState.get(fileMatch[1])?.revision)) return send(res, 409, { error: "Workspace revision changed. Reload the file before saving your edits." }, origin);
+   if (!prior && suppliedRevision !== undefined && suppliedRevision !== workspaceState.get(fileMatch[1])?.revision) return send(res, 409, { error: "Workspace revision changed. Reload the workspace before saving." }, origin);
    await writeFile(target, body.content, { encoding: "utf8", mode: 0o600 });
    await recordEvent("configuration.saved", fileMatch[1], `Saved ${body.name}`, { filename: body.name, bytes: Buffer.byteLength(body.content, "utf8") });
    const state = workspaceState.get(fileMatch[1]);
    state.revision += 1; state.init = false; state.validate = false;
    plans.delete(fileMatch[1]);
-   return send(res, 200, { saved: true, file: { name: body.name, size: Buffer.byteLength(body.content, "utf8") }, files: await listFiles(fileMatch[1]) }, origin);
+   return send(res, 200, { saved: true, revision: state.revision, file: { name: body.name, size: Buffer.byteLength(body.content, "utf8") }, files: await listFiles(fileMatch[1]) }, origin);
   }
   if (req.method === "POST" && url.pathname === "/v1/jobs") {
    const body = await readBody(req);

@@ -180,3 +180,18 @@ test("workspace job history is scoped and omits full command output", async () =
  const other = await fetch(base + "/v1/jobs?workspaceId=job-history-b", { headers });
  assert.equal((await other.json()).jobs.length, 0);
 }));
+
+test("workspace revision prevents stale browser edits from overwriting newer configuration", async () => withAgent(async ({ base, headers }) => {
+ await fetch(base + "/v1/workspaces", { method: "POST", headers, body: JSON.stringify({ workspaceId: "revision-conflict" }) });
+ const initial = await fetch(base + "/v1/workspaces/revision-conflict/files", { method: "POST", headers, body: JSON.stringify({ name: "main.tf", content: "resource \"null_resource\" \"one\" {}", expectedRevision: 0 }) });
+ assert.equal(initial.status, 200);
+ const firstRead = await (await fetch(base + "/v1/workspaces/revision-conflict/files/main.tf", { headers })).json();
+ assert.equal(firstRead.revision, 1);
+ const updated = await fetch(base + "/v1/workspaces/revision-conflict/files", { method: "POST", headers, body: JSON.stringify({ name: "main.tf", content: "resource \"null_resource\" \"two\" {}", expectedRevision: 1 }) });
+ assert.equal(updated.status, 200);
+ const stale = await fetch(base + "/v1/workspaces/revision-conflict/files", { method: "POST", headers, body: JSON.stringify({ name: "main.tf", content: "resource \"null_resource\" \"stale\" {}", expectedRevision: 1 }) });
+ assert.equal(stale.status, 409);
+ const final = await (await fetch(base + "/v1/workspaces/revision-conflict/files/main.tf", { headers })).json();
+ assert.match(final.content, /two/);
+ assert.doesNotMatch(final.content, /stale/);
+}));

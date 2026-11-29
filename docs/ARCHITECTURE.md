@@ -33,6 +33,8 @@ Only create directories with real content. Keep small modules simple; split when
 - `schemas/`: runtime request contracts.
 
 ## Execution and data semantics
+
+The local Terraform agent exposes a monotonically increasing workspace revision. Source reads return the current revision, and writes from the browser must include that revision. A stale write is rejected with HTTP 409 instead of silently replacing a newer configuration. The UI labels unsaved editor state and clears it only after a confirmed save.
 Terraform plan import treats plan JSON as untrusted input data. It does not run Terraform commands, providers, provisioners or modules. Network policy evaluation is a deterministic model, not packet-level or cloud-provider execution. Scenario and simulation metrics are synthetic/local. The application does not mutate real infrastructure.
 
 Projects, topology, policies, scenarios, simulation history and onboarding progress are currently browser-local. The storage adapter handles invalid JSON, validation failures and unavailable/quota-limited browser storage. This is not server-side backup or multi-user collaboration. The Terraform execution agent keeps a bounded local JSONL job/workspace event log; the browser keeps a separate best-effort activity ledger. Neither ledger is immutable or authoritative for a team.
