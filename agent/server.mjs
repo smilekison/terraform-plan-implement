@@ -193,15 +193,15 @@ function startJob(workspaceId, action) {
   jobProcesses.delete(id);
   job.exitCode = code;
   job.finishedAt = new Date().toISOString();
-  job.status = code === 0 || (["plan", "destroy-plan"].includes(action) && code === 2) ? "succeeded" : "failed";
+  let terminalStatus = code === 0 || (["plan", "destroy-plan"].includes(action) && code === 2) ? "succeeded" : "failed";
   if (signal) append("\nTerminated: " + signal);
-  if (job.cancelRequested) { job.status = "cancelled"; append("\nJob cancelled by operator."); }
+  if (job.cancelRequested) { terminalStatus = "cancelled"; append("\nJob cancelled by operator."); }
   const current = workspaceState.get(workspaceId);
-  if (job.status === "succeeded" && current && current.revision === revision) {
+  if (terminalStatus === "succeeded" && current && current.revision === revision) {
    if (action === "init") { current.init = true; current.validate = false; }
    if (action === "validate") {
     if (current.init) current.validate = true;
-    else job.status = "failed";
+    else terminalStatus = "failed";
    }
    if (action === "plan" || action === "destroy-plan") {
     try {
@@ -210,18 +210,20 @@ function startJob(workspaceId, action) {
      plans.set(workspaceId, { file, sha256, revision, mode: job.mode, createdAt: job.finishedAt });
      job.planSha256 = sha256;
     } catch (error) {
-     job.status = "failed";
+     terminalStatus = "failed";
      append("\nPlan artifact verification failed: " + (error instanceof Error ? error.message : "unknown error"));
     }
    }
    if (action === "apply" || action === "apply-destroy") plans.delete(workspaceId);
-  } else if (job.status === "succeeded" && current?.revision !== revision) {
-   job.status = "failed";
+  } else if (terminalStatus === "succeeded" && current?.revision !== revision) {
+   terminalStatus = "failed";
    append("\nWorkspace configuration changed while the job was running; result was not approved.");
   }
-  const finalType = job.status === "cancelled" ? "terraform.job_cancelled" : job.status === "succeeded" ? "terraform.job_succeeded" : "terraform.job_failed";
-  void recordEvent(finalType, workspaceId, `Terraform ${action} ${job.status}`, { jobId: id, action, mode: job.mode, exitCode: job.exitCode ?? -1, ...(signal ? { signal } : {}), ...(job.cancelRequested ? { cancelled: true } : {}), ...(job.planSha256 ? { planSha256: job.planSha256 } : {}) }).catch(() => {});
- });
+  const finalType = terminalStatus === "cancelled" ? "terraform.job_cancelled" : terminalStatus === "succeeded" ? "terraform.job_succeeded" : "terraform.job_failed";
+  await recordEvent(finalType, workspaceId, `Terraform ${action} ${terminalStatus}`, { jobId: id, action, mode: job.mode, exitCode: job.exitCode ?? -1, ...(signal ? { signal } : {}), ...(job.cancelRequested ? { cancelled: true } : {}), ...(job.planSha256 ? { planSha256: job.planSha256 } : {}) }).catch(() => {});
+  // Publish the terminal status only after plan verification and audit persistence.
+  job.status = terminalStatus;
+ };
  return job;
 }
 
