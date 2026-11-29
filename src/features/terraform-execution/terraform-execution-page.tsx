@@ -10,27 +10,12 @@ import { loadPlanPolicies } from "@/lib/governance/policy-store";
 
 const STARTER = `terraform {
   required_version = ">= 1.5.0"
-  required_providers {
-    aws = {
-      source  = "hashicorp/aws"
-      version = "~> 5.0"
-    }
-  }
 }
 
-provider "aws" {
-  region = "eu-west-1"
-}
-
-resource "aws_s3_bucket" "example" {
-  bucket        = "infrasim-example-change-me"
-  force_destroy = false
-
-  tags = {
-    ManagedBy = "InfraSim"
-    Purpose   = "Terraform execution demo"
-  }
-}
+# Start with a provider-neutral configuration.
+# Add a required_providers block and provider configuration only after
+# choosing the cloud account and region you intend to use.
+# No resources are created by this starter configuration.
 `;
 const ACTIONS = [
  { id: "fmt", label: "terraform fmt -check", detail: "Check HCL formatting" },
@@ -287,7 +272,11 @@ export function TerraformExecutionPage() {
  const canApplyDestroy = !sourceDirty && !busy && !!plan && !!planSha && planMode === "destroy" && completed.includes("show-destroy") && !!policyResult?.allowed;
 
  return <div className="page">
-  <PageHeader eyebrow="Engineering / Terraform" title="Terraform execution" description="Run init, validate and plan in an isolated local workspace. Inspect the exact plan before any explicit apply." action={<span className="tag">Local execution · Preview</span>} />
+  <PageHeader eyebrow="Engineering / Terraform" title="Terraform execution" description="Build a Terraform workspace, run the real CLI locally, inspect every proposed change, then explicitly approve a saved plan." action={<span className="tag">Local execution · Preview</span>} />
+  <div className="card" style={{ marginBottom: 15, borderColor: "#604b2e" }}>
+   <div className="section-row"><div><div className="card-title">Before you connect</div><div className="card-sub">Terraform runs on this computer using the credentials available to the local agent.</div></div><AlertTriangle size={18} color="#efc17c"/></div>
+   <div className="card-sub" style={{lineHeight:1.7,marginTop:9}}>Start with a disposable test account and least-privilege credentials. Check the active cloud identity and region in your terminal before planning. The starter file contains no provider or resources; add them deliberately. A successful init, validate or plan is not a security approval. Never paste access keys, secrets or production state into this editor.</div>
+  </div>
   <div className="card" style={{ marginBottom: 15, borderColor: connected ? "#285b4c" : "#354052" }}>
    <div className="section-row"><div style={{ display: "flex", alignItems: "center", gap: 9 }}><span style={{ color: connected ? "#80e0c1" : "#8290a5" }}>{connected ? <Wifi size={18}/> : <WifiOff size={18}/>}</span><div><div className="card-title">Local execution agent</div><div className="card-sub">{connected ? "Agent authenticated · workspace in sync" : "Connect this browser to the agent running on your computer"}</div></div></div><span className="tag">{connected ? "Connected" : "Not connected"}</span></div>
    {connected && agentCapabilities && <div className="card-sub" style={{marginTop:10}}>Agent v3 capabilities: {Object.entries(agentCapabilities).filter(([,enabled])=>enabled).map(([key])=>key).join(" · ")}</div>}
