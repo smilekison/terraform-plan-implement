@@ -210,7 +210,7 @@ export function TerraformExecutionPage() {
      <div className="card-sub" style={{lineHeight:1.6,marginTop:7}}>This applies a separately generated Terraform destroy plan. It will permanently remove infrastructure resources and may cause data loss or downtime. Confirm every target before proceeding.</div>
      <label style={{display:"flex",gap:9,alignItems:"center",fontSize:10,marginTop:12}}><input type="checkbox" checked={destroyApproval} onChange={event=>setDestroyApproval(event.target.checked)}/> I explicitly approve destruction of the resources listed in this destroy plan.</label>
      <div style={{display:"flex",gap:8,marginTop:12}}><button className="btn" style={{background:"#572a28",borderColor:"#8a4a42"}} onClick={()=>runAction("apply-destroy",planSha,true,true)} disabled={!destroyApproval || busy || planMode!=="destroy"}>Apply destroy plan</button><button className="btn" onClick={()=>setDestroyApproval(false)}>Cancel</button></div>
-    </div>
+    </div>}
    </div>
   </div>
   </div>
