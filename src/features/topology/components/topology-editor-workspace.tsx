@@ -74,7 +74,11 @@ export function TopologyEditorWorkspace(){
 
  const addResource=useCallback((kind:ResourceKind)=>{
   const id=`${kind}-${crypto.randomUUID()}`;
-  setNodes(current=>[...current,{id,type:"resource",position:{x:160+(current.length%4)*85,y:100+(current.length%3)*105},data:{label:`${labels[kind]} ${current.length+1}`,kind,status:"healthy",region:"eu-west-1"}}]);
+  setNodes(current=>{
+   const nextY=current.length?Math.max(...current.map(node=>node.position.y))+180:100;
+   const nextX=100+(current.length%4)*220;
+   return [...current,{id,type:"resource",position:{x:nextX,y:nextY},data:{label:`${labels[kind]} ${current.length+1}`,kind,status:"healthy",region:"eu-west-1"}}];
+  });
   setSelected(id);setSelectedEdgeId(null);setFocusNodeIds([id]);setFitVersion(version=>version+1);
   setNotice(`${labels[kind]} added. Its properties are open in the Inspector.`);
  },[setNodes]);

@@ -12,6 +12,10 @@ describe("getInitialTopologyFocusIds",()=>{
   );
   expect(getInitialTopologyFocusIds(items)).toEqual(["private-network-def-r1","private-network-def-r2"]);
  });
+ it("keeps the latest template focused when hand-added resources follow it",()=>{
+  const items=resources("three-tier-abc-r1","three-tier-abc-r2","compute-manual-1");
+  expect(getInitialTopologyFocusIds(items)).toEqual(["three-tier-abc-r1","three-tier-abc-r2"]);
+ });
  it("fits all resources for a hand-authored topology",()=>{
   const items=resources("internet-1","gateway-1","compute-1");
   expect(getInitialTopologyFocusIds(items)).toEqual(["internet-1","gateway-1","compute-1"]);
