@@ -7,6 +7,7 @@ import { AgentError, AGENT_URL, createAgentClient, type AgentFile, type AgentJob
 import { defaultPlanPolicies, evaluateTerraformPlan, type PolicyResult } from "@core/governance/plan-policy";
 import { appendAuditEvent } from "@/lib/audit/audit-log";
 import { loadPlanPolicies } from "@/lib/governance/policy-store";
+import { buildSupportDiagnostics } from "./support-diagnostics";
 
 const STARTER = `terraform {
   required_version = ">= 1.5.0"
@@ -273,35 +274,17 @@ export function TerraformExecutionPage() {
  const canApplyDestroy = !sourceDirty && !busy && !!plan && !!planSha && planMode === "destroy" && completed.includes("show-destroy") && !!policyResult?.allowed;
 
  const exportDiagnostics = useCallback(() => {
-  const bundle = {
-   product: "InfraSim",
+  const bundle = buildSupportDiagnostics({
    exportedAt: new Date().toISOString(),
-   supportBundleVersion: 1,
-   privacy: {
-    included: ["app version metadata", "workspace ID", "agent capabilities", "job lifecycle metadata", "plan SHA-256 fingerprints"],
-    excluded: ["bearer tokens", "Terraform source files", "provider credentials", "environment variables", "plan JSON", "state files", "command output"],
-   },
-   execution: {
-    agentUrl: AGENT_URL,
-    connected,
-    workspaceId,
-    agentCapabilities,
-    workspaceRevision,
-    files: files.map(file => ({ name: file.name, size: file.size })),
-    recentJobs: recentJobs.map(item => ({
-     id: item.id,
-     action: item.action,
-     mode: item.mode ?? "normal",
-     status: item.status,
-     startedAt: item.startedAt,
-     finishedAt: item.finishedAt ?? null,
-     exitCode: item.exitCode,
-     planSha256: item.planSha256 ?? null,
-     hasOutputPreview: Boolean(item.outputPreview),
-    })),
-    currentOperation: busy ? { action: activeAction, running: true } : null,
-   },
-  };
+   agentUrl: AGENT_URL,
+   connected,
+   workspaceId,
+   agentCapabilities,
+   workspaceRevision,
+   files,
+   recentJobs,
+   activeOperation: busy ? { action: activeAction, running: true } : null,
+  });
   const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
