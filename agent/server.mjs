@@ -163,7 +163,7 @@ function startJob(workspaceId, action) {
    job.status = "failed";
    append("\nWorkspace configuration changed while the job was running; result was not approved.");
   }
-  void recordEvent(finalType, workspaceId, `Terraform ${action} ${job.status}`, { jobId: id, action, mode: job.mode, exitCode: job.exitCode ?? -1, ...(signal ? { signal } : {}), ...(job.cancelRequested ? { cancelled: true } : {}), ...(job.planSha256 ? { planSha256: job.planSha256 } : {}) }).catch(() => {});
+  const finalType = job.status === "cancelled" ? "terraform.job_cancelled" : job.status === "succeeded" ? "terraform.job_succeeded" : "terraform.job_failed";
   void recordEvent(finalType, workspaceId, `Terraform ${action} ${job.status}`, { jobId: id, action, mode: job.mode, exitCode: job.exitCode ?? -1, ...(signal ? { signal } : {}), ...(job.cancelRequested ? { cancelled: true } : {}), ...(job.planSha256 ? { planSha256: job.planSha256 } : {}) }).catch(() => {});
  });
  return job;
