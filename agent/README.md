@@ -34,9 +34,9 @@ Never use a wildcard origin, bind to `0.0.0.0`, publish port 4318, or proxy this
 
 1. Open **Terraform execution** in InfraSim.
 2. Paste the bearer token printed by the local agent, then click **Connect agent**.
-3. The starter `main.tf` is deliberately provider-neutral and creates no resources. Add a provider and resources only after confirming the target account, region and credential source.\n4. Click **Check Terraform installation** and confirm the version shown is available to the agent. If the check fails, install Terraform or correct the agent PATH before proceeding.
-4. Save configuration to the local workspace.
-5. Run `terraform init`, then `terraform validate`, then create a `terraform plan`.
+3. Click **Check Terraform installation** and confirm the version shown is available to the agent. If the check fails, install Terraform or correct the agent PATH before proceeding.
+4. The starter `main.tf` uses the built-in `terraform_data` resource and changes local Terraform state only. It does not provision cloud infrastructure. Save the configuration to the local workspace.
+5. Run `terraform fmt -check`, then `terraform init`, `terraform validate` and `terraform plan`.
 6. Inspect the saved binary plan through `terraform show -json`. Review the resource addresses, action counts, cloud account, and region.
 7. Tick the review acknowledgement, then use the separate final **Apply reviewed plan** confirmation only when you intend to mutate real infrastructure.
 
@@ -47,12 +47,16 @@ Normal plans are saved as `.infrasim/approved.tfplan`; destroy plans use `.infra
 All routes except `GET /health` require `Authorization: Bearer <token>`. `POST /v1/workspaces` is the only route that creates/registers a workspace; file and job routes return `404` for an unregistered ID.
 
 - `POST /v1/workspaces` — create/register a workspace
-- `GET /v1/terraform/version` — authenticated Terraform CLI version preflight; returns only a version string or actionable missing-binary detail\n- `GET /v1/workspaces` — list in-memory registered workspaces
+- `GET /v1/terraform/version` — authenticated Terraform CLI version preflight; returns only a version string or actionable missing-binary detail
+- `GET /v1/workspaces` — list in-memory registered workspaces
 - `GET /v1/workspaces/:id/files` — list supported Terraform files
 - `GET /v1/workspaces/:id/files/:name` — read an existing supported `.tf` file without overwriting it
 - `POST /v1/workspaces/:id/files` — write a UTF-8 `.tf` file (simple filename only, 1 MB maximum)
 - `POST /v1/jobs` — start an allowlisted `fmt|init|validate|plan|show|apply|destroy-plan|show-destroy|apply-destroy` command
-- `GET /v1/jobs/:jobId` — retrieve status and capped output\n- `GET /v1/audit?workspaceId=<id>` — retrieve up to 2,000 recent local agent audit events (no Terraform source or command output)\n\nAgent audit events are appended to `~/.infrasim/agent-data/audit.jsonl` with owner-only file permissions. This is a local operational log, not a cryptographically immutable or multi-tenant audit service.
+- `GET /v1/jobs/:jobId` — retrieve status and capped output
+- `GET /v1/audit?workspaceId=<id>` — retrieve up to 2,000 recent local agent audit events (no Terraform source or command output)
+
+Agent audit events are appended to `~/.infrasim/agent-data/audit.jsonl` with owner-only file permissions. This is a local operational log, not a cryptographically immutable or multi-tenant audit service.
 
 The agent uses `spawn` with `shell: false`, has a 15-minute job timeout, caps output at 1 MB, permits only one running job per workspace, and exposes no arbitrary command or path input. File writes invalidate the saved plan hash.
 
