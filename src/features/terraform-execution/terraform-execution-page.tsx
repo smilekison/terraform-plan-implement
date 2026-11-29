@@ -451,7 +451,7 @@ export function TerraformExecutionPage() {
     onNewFileNameChange={setNewFileName}
     onAddFile={() => void addFile()}
    generatedBundleAvailable={!!generatedBundle&&topologyHydrated&&generatedBundle.topologyFingerprint===topologyFingerprint(currentTopology)}
-   generatedBundleStale={!!generatedBundle&&topologyHydrated&&generatedBundle.topologyUpdatedAt!==currentTopology.updatedAt}
+   generatedBundleStale={!!generatedBundle&&topologyHydrated&&generatedBundle.topologyFingerprint!==topologyFingerprint(currentTopology)}
    onImportGeneratedBundle={() => void importGeneratedBundle()}
    />
    <div style={{ display: "grid", gap: 14 }}>
