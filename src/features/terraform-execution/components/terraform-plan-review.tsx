@@ -29,7 +29,8 @@ interface TerraformPlanReviewProps {
   approval: boolean;
   destroyConfirmOpen: boolean;
   destroyApproval: boolean;
-  canApply: boolean;\n  targetLabel: string;
+  canApply: boolean;
+  targetLabel: string;
   canApplyDestroy: boolean;
   onApprovalChange: (approved: boolean) => void;
   onDestroyApprovalChange: (approved: boolean) => void;
@@ -64,7 +65,8 @@ export function TerraformPlanReview({
         <section className="card">
           <div className="section-row">
             <div>
-              <div className="card-title">{planMode === "destroy" ? "Reviewed destroy plan" : "Reviewed execution plan"}</div>\n              <div className="card-sub">Confirmed target: {targetLabel}</div>
+              <div className="card-title">{planMode === "destroy" ? "Reviewed destroy plan" : "Reviewed execution plan"}</div>
+              <div className="card-sub">Confirmed target: {targetLabel}</div>
               <div className="card-sub">
                 Resource actions parsed from the saved Terraform plan JSON{planMode === "destroy" ? " · explicit destroy plan" : ""}
               </div>

@@ -7,7 +7,8 @@ import { AgentError, AGENT_URL, createAgentClient, type AgentFile, type AgentJob
 import { defaultPlanPolicies, evaluateTerraformPlan, type PolicyResult } from "@core/governance/plan-policy";
 import { appendAuditEvent } from "@/lib/audit/audit-log";
 import { loadPlanPolicies } from "@/lib/governance/policy-store";
-import { buildSupportDiagnostics } from "./support-diagnostics";\nimport {ExecutionTargetScope,type ExecutionTargetMode} from "./components/execution-target-scope";
+import { buildSupportDiagnostics } from "./support-diagnostics";
+import { ExecutionTargetScope, type ExecutionTargetMode } from "./components/execution-target-scope";
 import {
   DEFAULT_WORKSPACE_ID,
   STARTER_CONFIGURATION,
@@ -58,7 +59,11 @@ export function TerraformExecutionPage() {
  const [destroyApproval, setDestroyApproval] = useState(false);
  const [destroyConfirmOpen, setDestroyConfirmOpen] = useState(false);
  const [activeAction, setActiveAction] = useState<TerraformActionId>("init");
- const [completed, setCompleted] = useState<TerraformActionId[]>([]);\n const [targetMode,setTargetMode]=useState<ExecutionTargetMode>("local");\n const [targetName,setTargetName]=useState("Local terraform_data sandbox");\n const [targetRegion,setTargetRegion]=useState("local");\n const [targetAcknowledged,setTargetAcknowledged]=useState(false);
+ const [completed, setCompleted] = useState<TerraformActionId[]>([]);
+ const [targetMode, setTargetMode] = useState<ExecutionTargetMode>("local");
+ const [targetName, setTargetName] = useState("Local terraform_data sandbox");
+ const [targetRegion, setTargetRegion] = useState("local");
+ const [targetAcknowledged, setTargetAcknowledged] = useState(false);
  const pollRef = useRef<ReturnType<typeof setTimeout> | null>(null);
  const client = useMemo(() => token ? createAgentClient(token) : null, [token]);
 
@@ -356,6 +361,12 @@ export function TerraformExecutionPage() {
    action={<span className="tag">Local execution · Preview</span>}
   />
   <ExecutionPreflightNotice />
+  <ExecutionTargetScope mode={targetMode} targetName={targetName} region={targetRegion} acknowledged={targetAcknowledged}
+   onModeChange={value => { setTargetMode(value); setTargetAcknowledged(false); setApproval(false); setDestroyApproval(false); }}
+   onTargetNameChange={value => { setTargetName(value); setTargetAcknowledged(false); setApproval(false); setDestroyApproval(false); }}
+   onRegionChange={value => { setTargetRegion(value); setTargetAcknowledged(false); setApproval(false); setDestroyApproval(false); }}
+   onAcknowledgedChange={value => { setTargetAcknowledged(value); if (!value) { setApproval(false); setDestroyApproval(false); } }}
+  />
   <AgentConnectionPanel
    connected={connected}
    connecting={connecting}

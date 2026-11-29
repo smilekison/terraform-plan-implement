@@ -15,7 +15,8 @@ import {ArchitectureChecks,ConnectionInspector,ResourcePalette,TopologyCanvas,To
 
 const labels:Record<ResourceKind,string>={internet:"Internet",vpc:"VPC",subnet:"Subnet",gateway:"Gateway","load-balancer":"Load balancer",compute:"Compute",database:"Database",cache:"Cache",firewall:"Firewall"};
 const toNodes=(model:Topology):Node<ResourceNodeData>[]=>model.resources.map(resource=>({id:resource.id,type:"resource",position:{x:resource.x,y:resource.y},data:{label:resource.name,kind:resource.kind,status:resource.status,region:resource.region,cidr:resource.cidr}}));
-type FlowEdge=Edge<{port?:number}>;\nconst toEdges=(model:Topology):FlowEdge[]=>model.links.map(link=>({id:link.id,source:link.source,target:link.target,label:link.protocol,data:{port:link.port},animated:true}));
+type FlowEdge=Edge<{port?:number}>;
+const toEdges=(model:Topology):FlowEdge[]=>model.links.map(link=>({id:link.id,source:link.source,target:link.target,label:link.protocol,data:{port:link.port},animated:true}));
 
 export function TopologyEditorWorkspace(){
  const projectId=useActiveProjectId();
@@ -24,7 +25,9 @@ export function TopologyEditorWorkspace(){
  const [topology,setTopology,hydrated]=useTopologyModel(projectId);
  const topologyRef=useRef(topology);topologyRef.current=topology;
  const [nodes,setNodes,onNodesChange]=useNodesState<Node<ResourceNodeData>>([]);
- const [edges,setEdges,onEdgesChange]=useEdgesState<FlowEdge>([]);\n const [selectedEdgeId,setSelectedEdgeId]=useState<string|null>(null);\n const [fitVersion,setFitVersion]=useState(0);
+ const [edges,setEdges,onEdgesChange]=useEdgesState<FlowEdge>([]);
+ const [selectedEdgeId,setSelectedEdgeId]=useState<string|null>(null);
+ const [fitVersion,setFitVersion]=useState(0);
  const [selected,setSelected]=useState<string|null>(null);
  const [notice,setNotice]=useState("");
  const [activePreset,setActivePreset]=useState<string|null>(null);
@@ -48,7 +51,8 @@ export function TopologyEditorWorkspace(){
  const errors=issues.filter(issue=>issue.severity==="error");
  const warnings=issues.filter(issue=>issue.severity==="warning");
  const invalidLinkIds=useMemo(()=>new Set(issues.filter(issue=>issue.code==="INVALID_CONNECTION"&&issue.resourceId).map(issue=>issue.resourceId!)),[issues]);
- const selectedNode=nodes.find(node=>node.id===selected);\n const selectedEdge=edges.find(edge=>edge.id===selectedEdgeId);
+ const selectedNode=nodes.find(node=>node.id===selected);
+ const selectedEdge=edges.find(edge=>edge.id===selectedEdgeId);
 
  useEffect(()=>{
   if(!hydrated||loadedProjectId!==projectId)return;
