@@ -4,10 +4,11 @@ export interface StateResourceSummary {
   type: string;
   provider: string;
   instances: number;
+  instanceAddresses: string[];
 }
 
 export interface StateInspection {
-  formatVersion: string | null;
+  stateSchemaVersion: number;
   terraformVersion: string | null;
   lineage: string | null;
   serial: number;
@@ -45,9 +46,17 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function formatInstanceAddress(resourceAddress: string, instance: unknown): string {
+  if (!isRecord(instance)) return resourceAddress;
+  const key = instance.index_key;
+  if (typeof key === "number" && Number.isInteger(key)) return resourceAddress + "[" + key + "]";
+  if (typeof key === "string") return resourceAddress + "[" + JSON.stringify(key) + "]";
+  return resourceAddress;
+}
+
 function inspectState(value: unknown): StateInspection {
-  if (!isRecord(value) || !Number.isInteger(value.version) || !Number.isInteger(value.serial)
-    || (value.serial as number) < 0 || !Array.isArray(value.resources)) {
+  if (!isRecord(value) || !Number.isInteger(value.version) || (value.version as number) < 1
+    || !Number.isInteger(value.serial) || (value.serial as number) < 0 || !Array.isArray(value.resources)) {
     throw new Error("File does not match the Terraform state JSON structure.");
   }
 
@@ -58,18 +67,20 @@ function inspectState(value: unknown): StateInspection {
     const mode = typeof resource.mode === "string" ? resource.mode : "managed";
     const modulePrefix = typeof resource.module === "string" ? resource.module + "." : "";
     const provider = typeof resource.provider === "string" ? resource.provider : "unknown";
-    const instances = Array.isArray(resource.instances) ? resource.instances.length : 0;
+    const address = modulePrefix + (mode === "data" ? "data." : "") + resource.type + "." + resource.name;
+    const instanceList = Array.isArray(resource.instances) ? resource.instances : [];
     return {
-      address: modulePrefix + (mode === "data" ? "data." : "") + resource.type + "." + resource.name,
+      address,
       mode,
       type: resource.type,
       provider,
-      instances,
+      instances: instanceList.length,
+      instanceAddresses: instanceList.map(instance => formatInstanceAddress(address, instance)),
     };
   });
 
   return {
-    formatVersion: typeof value.format_version === "string" ? value.format_version : null,
+    stateSchemaVersion: value.version as number,
     terraformVersion: typeof value.terraform_version === "string" ? value.terraform_version : null,
     lineage: typeof value.lineage === "string" ? value.lineage : null,
     serial: value.serial as number,
