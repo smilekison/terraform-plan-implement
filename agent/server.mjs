@@ -234,17 +234,4 @@ server.listen(port, host, () => {
  console.log("Workspace root: " + root);
  console.log("Bearer token (copy into local-agent settings): " + token);
  console.log("Never expose this localhost-only agent publicly.");
-});   const fileContentMatch = url.pathname.match(/^\/v1\/workspaces\/([a-zA-Z0-9_-]{1,64})\/files\/([^/]+)$/);
-   if (fileContentMatch && req.method === "GET") {
-    const workspaceId = fileContentMatch[1];
-    const name = decodeURIComponent(fileContentMatch[2]);
-    if (!fileOk(name)) return send(res, 400, { error: "Only named Terraform .tf files can be read" }, origin);
-    const cwd = await getWorkspace(workspaceId);
-    const target = join(cwd, name);
-    const entry = await lstat(target).catch(() => null);
-    if (!entry) return send(res, 404, { error: "Terraform file not found" }, origin);
-    if (entry.isSymbolicLink() || !entry.isFile()) return send(res, 409, { error: "Target is not a regular file" }, origin);
-    if (entry.size > 1024 * 1024) return send(res, 413, { error: "Terraform file exceeds 1 MB" }, origin);
-    return send(res, 200, { name, content: await readFile(target, "utf8"), size: entry.size }, origin);
-   }
-
+});
