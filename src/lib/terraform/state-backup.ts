@@ -56,11 +56,11 @@ function inspectState(value: unknown): StateInspection {
       throw new Error(`Terraform state resource at index ${index} is malformed.`);
     }
     const mode = typeof resource.mode === "string" ? resource.mode : "managed";
-    const module = typeof resource.module === "string" ? resource.module + "." : "";
+    const modulePrefix = typeof resource.module === "string" ? resource.module + "." : "";
     const provider = typeof resource.provider === "string" ? resource.provider : "unknown";
     const instances = Array.isArray(resource.instances) ? resource.instances.length : 0;
     return {
-      address: module + (mode === "data" ? "data." : "") + resource.type + "." + resource.name,
+      address: modulePrefix + (mode === "data" ? "data." : "") + resource.type + "." + resource.name,
       mode,
       type: resource.type,
       provider,
