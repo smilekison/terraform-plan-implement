@@ -128,7 +128,28 @@ export function TopologyEditorWorkspace(){
    <TopologyCanvas nodes={nodes} edges={edges} invalidLinkIds={invalidLinkIds} onNodesChange={onNodesChange} onEdgesChange={onEdgesChange} onConnect={connect} onSelectNode={id=>{setSelected(id);setSelectedEdgeId(null);}} onSelectEdge={setSelectedEdgeId} topologyName={topology.name} fitVersion={fitVersion}/>
    <aside className="topology-inspector">
     <ResourcePalette onAdd={addResource} disabled={!hydrated}/>
-    {selectedEdge?<ConnectionInspector edge={selectedEdge} onProtocolChange={value=>setEdges(current=>current.map(edge=>edge.id===selectedEdge.id?{...edge,label:value}:edge))} onPortChange={value=>{const port=value.trim()===""?undefined:Number(value);if(port===undefined||(Number.isInteger(port)&&port>=0&&port<=65535)){setEdges(current=>current.map(edge=>edge.id===selectedEdge.id?{...edge,data:{...edge.data,port}}:edge));}else{setNotice("Port must be a whole number between 0 and 65535.");}}} onDelete={()=>{setEdges(current=>current.filter(edge=>edge.id!==selectedEdge.id));setSelectedEdgeId(null);}}/>:<TopologyInspector node={selectedNode} onRename={value=>updateSelected({label:value})} onRegionChange={value=>updateSelected({region:value})} onStatusChange={value=>updateSelected({status:value})} onCidrChange={value=>updateSelected({cidr:value||undefined})} onDelete={deleteSelected}/>
+    {selectedEdge ? (
+     <ConnectionInspector
+      edge={selectedEdge}
+      onProtocolChange={value=>setEdges(current=>current.map(edge=>edge.id===selectedEdge.id?{...edge,label:value}:edge))}
+      onPortChange={value=>{
+       const port=value.trim()===""?undefined:Number(value);
+       if(port===undefined||(Number.isInteger(port)&&port>=0&&port<=65535)){
+        setEdges(current=>current.map(edge=>edge.id===selectedEdge.id?{...edge,data:{...edge.data,port}}:edge));
+       }else setNotice("Port must be a whole number between 0 and 65535.");
+      }}
+      onDelete={()=>{setEdges(current=>current.filter(edge=>edge.id!==selectedEdge.id));setSelectedEdgeId(null);}}
+     />
+    ) : (
+     <TopologyInspector
+      node={selectedNode}
+      onRename={value=>updateSelected({label:value})}
+      onRegionChange={value=>updateSelected({region:value})}
+      onStatusChange={value=>updateSelected({status:value})}
+      onCidrChange={value=>updateSelected({cidr:value||undefined})}
+      onDelete={deleteSelected}
+     />
+    )}
     <ArchitectureChecks issues={issues}/>
    </aside>
   </div>
