@@ -65,7 +65,8 @@ describe("Terraform plan JSON importer", () => {
       { address: "aws_vpc.unknown-after", type: "aws_vpc", change: { actions: ["create"], after: null } },
     ] }));
     expect(result.resources).toHaveLength(0);
-    expect(result.warnings).toHaveLength(3);
+    expect(result.warnings).toHaveLength(4);
+    expect(result.warnings).toContain("No supported, non-deleted AWS resources were found in this plan.");
   });
 
   it("uses deterministic unique resource identifiers for repeated addresses", () => {
