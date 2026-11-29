@@ -224,3 +224,5 @@
 
 .terraform-generator-stale{display:flex;align-items:center;gap:9px;margin-top:12px;padding:11px 13px;border-color:#775d32;color:#e6c68e;font-size:9px;line-height:1.6}
 .terraform-generator-stale svg{flex:0 0 auto}
+
+.cost-inline-input{min-width:95px;max-width:125px;padding:7px 8px;font-size:10px}
