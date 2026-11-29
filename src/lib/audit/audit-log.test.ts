@@ -1,0 +1,4 @@
+import {describe,expect,it} from "vitest";
+import {appendAuditEvent,exportAuditEvents,readAuditEvents,AUDIT_STORAGE_KEY} from "./audit-log";
+function storage(){const data:Record<string,string>={};return{getItem:(k:string)=>data[k]??null,setItem:(k:string,v:string)=>{data[k]=v;}};}
+describe("local audit ledger",()=>{it("appends and exports events newest-first",()=>{const s=storage();appendAuditEvent({type:"terraform.plan",actor:"local-user",workspaceId:"demo",summary:"Created plan"},s);appendAuditEvent({type:"terraform.apply",actor:"local-user",workspaceId:"demo",summary:"Applied plan"},s);const events=readAuditEvents(s);expect(events).toHaveLength(2);expect(events[0].type).toBe("terraform.apply");expect(JSON.parse(exportAuditEvents(events)).events).toHaveLength(2);});it("recovers from corrupted history",()=>{const s=storage();s.setItem(AUDIT_STORAGE_KEY,"{broken");expect(readAuditEvents(s)).toEqual([]);});});

@@ -1,0 +1,4 @@
+import {describe,expect,it} from "vitest";
+import {createStateManifest,verifyStateBackup} from "./state-backup";
+const bytes=new TextEncoder().encode(JSON.stringify({version:4,serial:3,resources:[]}));
+describe("Terraform state backup validation",()=>{it("creates and verifies a SHA-256 manifest",()=>{const m=createStateManifest("terraform.tfstate.backup",bytes);expect(m.sha256).toHaveLength(64);expect(verifyStateBackup(m.filename,bytes,m.sha256).bytes).toBe(bytes.length);});it("rejects a bad checksum, invalid JSON and wrong filename",()=>{expect(()=>verifyStateBackup("terraform.tfstate",bytes,"invalid")).toThrow("checksum");expect(()=>verifyStateBackup("terraform.tfstate",new TextEncoder().encode("{}"),"0".repeat(64))).toThrow("Terraform state");expect(()=>createStateManifest("credentials.json",bytes)).toThrow("filenames");});});
