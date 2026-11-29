@@ -25,6 +25,8 @@ describe("generateAwsTerraform",()=>{
   expect(main).toContain('resource "aws_db_instance" "database_main"');
   expect(vars).toContain('variable "ami_id_compute_app"');
   expect(vars).toContain('variable "db_password_database_main"');
+  const tfvars=result.files.find(file=>file.name==="terraform.tfvars")?.content??"";
+  expect(tfvars).toContain('# db_password_database_main = "REPLACE_ME"');
   expect(result.files.some(file=>file.name==="README.md")).toBe(true);
   expect(result.warnings.some(warning=>warning.includes("deletion-protected"))).toBe(true);
  });

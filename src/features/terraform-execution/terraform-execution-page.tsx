@@ -204,7 +204,7 @@ export function TerraformExecutionPage() {
  const importGeneratedBundle = useCallback(async () => {
   if(!client||!generatedBundle)return;
   if(!topologyHydrated||generatedBundle.topologyFingerprint!==topologyFingerprint(currentTopology)){setError("The saved Terraform bundle is stale. Regenerate it from the current topology before importing.");return;}
-  const generatedFiles=generatedBundle.bundle.files.filter(file=>file.name.endsWith(".tf"));
+  const generatedFiles=generatedBundle.bundle.files.filter(file=>file.name.endsWith(".tf")||file.name.endsWith(".tfvars"));
   if(!generatedFiles.length){setError("The saved generated bundle contains no Terraform files.");return;}
   setBusy(true);setError("");setMessage("");
   try{

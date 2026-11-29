@@ -17,12 +17,14 @@ export function generateAwsTerraform(topology:Topology):GeneratedTerraformBundle
  if(errors.length)throw new Error("Resolve topology validation errors before generating Terraform: "+errors.slice(0,5).map(issue=>issue.message).join("; "));
  const warnings=issues.filter(issue=>issue.severity==="warning").map(issue=>issue.message);
  const vars=new Map<string,string>();
+ const requiredInputs:string[]=[];
+ const inputTypes=new Map<string,string>();
  const resources:string[]=[];
  const outputs:string[]=[];
  const ids=new Map<string,string>();
  const usedAddresses=new Set<string>();
  for(const resource of topology.resources){const address=ident(resource.id);if(usedAddresses.has(address))throw new Error("Resource IDs produce the same Terraform address: "+address);usedAddresses.add(address);ids.set(resource.id,address);}
- const addVar=(name:string,type:string,description:string,required=true,defaultValue?:string)=>{if(!vars.has(name))vars.set(name,variable(name,type,description,required,defaultValue));return "var."+name;};
+ const addVar=(name:string,type:string,description:string,required=true,defaultValue?:string)=>{if(!vars.has(name)){vars.set(name,variable(name,type,description,required,defaultValue));inputTypes.set(name,type);if(required)requiredInputs.push(name);}return "var."+name;};
  const awsResources=topology.resources.filter(resource=>resource.kind!=="internet");
  for(const resource of awsResources){
   const name=ids.get(resource.id)!;
@@ -118,6 +120,7 @@ export function generateAwsTerraform(topology:Topology):GeneratedTerraformBundle
  const main=["terraform {","  required_version = \">= 1.5.0\"","  required_providers {","    aws = {","      source = \"hashicorp/aws\"","      version = \"~> 5.0\"","    }","  }","}","","provider \"aws\" {","  region = var.aws_region","}","", "# Generated from topology "+topology.id+". Review every assumption before applying.","",resources.join("\n")].join("\n");
  const variables=[variable("aws_region","string","AWS region for this deployment",false,quote(topology.resources[0]?.region||"eu-west-1")),...vars.values()].join("\n");
  const outputFile=outputs.length?outputs.join("\n\n")+"\n":"# No managed resource outputs were generated.\n";
+ const tfvarsExample=["# Local variable values for this topology.","# Uncomment and replace each required value before running terraform plan.","# Keep secrets in this local file only; do not commit it.",...requiredInputs.map(name=>inputTypes.get(name)==="list(string)"?"# "+name+" = []":"# "+name+" = \"REPLACE_ME\"")].join("\n")+"\n";
  const readme=["# Generated Terraform bundle","","Generated from InfraSim topology: "+topology.name,"","## Before running Terraform","- Review every generated resource and variable.","- Configure AWS credentials using your normal secure credential chain; do not put secrets in these files.","- Supply every required variable and inspect the exact Terraform plan.","- Security groups are generated with no ingress or egress rules. Add only required least-privilege rules.","- Database deletion protection is enabled. Disable it only through a separately reviewed change.","- The internet node is conceptual and does not create an AWS resource.","- HTTP listener, database, cache, subnet and account assumptions require environment-specific review.","","## Generated resources",...awsResources.map(resource=>"- "+resource.name+" ("+resource.kind+")"),"","## Generator warnings",...(warnings.length?warnings.map(warning=>"- "+warning):["- No additional topology warnings."]),"","This bundle is a reviewed starting point, not a claim of production readiness."].join("\n");
- return {provider:"aws",files:[{name:"main.tf",content:main},{name:"variables.tf",content:variables},{name:"outputs.tf",content:outputFile},{name:"README.md",content:readme}],warnings,resourceCount:awsResources.length,topologyId:topology.id};
+ return {provider:"aws",files:[{name:"main.tf",content:main},{name:"variables.tf",content:variables},{name:"outputs.tf",content:outputFile},{name:"terraform.tfvars",content:tfvarsExample},{name:"README.md",content:readme}],warnings,resourceCount:awsResources.length,topologyId:topology.id};
 }
