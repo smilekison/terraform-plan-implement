@@ -203,3 +203,12 @@ test("job requests reject unsupported actions before creating workspace director
  const dirs = await (await import("node:fs/promises")).readdir(root);
  assert.equal(dirs.includes("should-not-exist"), false);
 }));
+
+test("file reads and lists do not implicitly create an unregistered workspace", async () => withAgent(async ({ base, headers, root }) => {
+ const list = await fetch(base + "/v1/workspaces/ghost-workspace/files", { headers });
+ assert.equal(list.status, 404);
+ const read = await fetch(base + "/v1/workspaces/ghost-workspace/files/main.tf", { headers });
+ assert.equal(read.status, 404);
+ const dirs = await (await import("node:fs/promises")).readdir(root);
+ assert.equal(dirs.includes("ghost-workspace"), false);
+}));

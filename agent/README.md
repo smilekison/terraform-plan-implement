@@ -1,6 +1,6 @@
 # InfraSim Local Terraform Agent (experimental)
 
-A separate localhost-only process. The Next.js app never executes shell commands and never receives cloud credentials.
+A separate localhost-only process. The Next.js app never executes shell commands. Cloud credentials are inherited by the separate localhost agent process and are not sent from the browser.
 
 ## Requirements
 

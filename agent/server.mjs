@@ -180,9 +180,9 @@ const server = createServer(async (req, res) => {
     const workspaceId = fileContentMatch[1];
     const name = decodeURIComponent(fileContentMatch[2]);
     if (!fileOk(name)) return send(res, 400, { error: "Only named Terraform .tf files can be read" }, origin);
-    const cwd = await getWorkspace(workspaceId);
+    const cwd = workspaces.get(workspaceId);
+    if (!cwd) return send(res, 404, { error: "Workspace has not been registered" }, origin);
     const target = join(cwd, name);
-    if (!workspaces.has(workspaceId)) return send(res, 404, { error: "Workspace has not been registered" }, origin);
     const entry = await lstat(target).catch(() => null);
     if (!entry) return send(res, 404, { error: "Terraform file not found" }, origin);
     if (entry.isSymbolicLink() || !entry.isFile()) return send(res, 409, { error: "Target is not a regular file" }, origin);
@@ -190,7 +190,13 @@ const server = createServer(async (req, res) => {
     return send(res, 200, { name, content: await readFile(target, "utf8"), size: entry.size, revision: workspaceState.get(workspaceId)?.revision ?? 0 }, origin);
    }
    const fileMatch = url.pathname.match(/^\/v1\/workspaces\/([a-zA-Z0-9_-]{1,64})\/files$/);
-  if (fileMatch && req.method === "GET") return send(res, 200, { files: await listFiles(fileMatch[1]) }, origin);
+  if (fileMatch && req.method === "GET") {
+   const workspacePath = workspaces.get(fileMatch[1]);
+   if (!workspacePath) return send(res, 404, { error: "Workspace has not been registered" }, origin);
+   const names = (await readdir(workspacePath, { withFileTypes: true })).filter(entry => entry.isFile() && fileOk(entry.name)).map(entry => entry.name).sort();
+   const files = await Promise.all(names.map(async name => ({ name, size: (await stat(join(workspacePath, name))).size })));
+   return send(res, 200, { files, revision: workspaceState.get(fileMatch[1])?.revision ?? 0 }, origin);
+  }
   if (fileMatch && req.method === "POST") {
    const body = await readBody(req, 1024 * 1024 + 2048);
    if (!fileOk(body.name) || typeof body.content !== "string") return send(res, 400, { error: "Only named UTF-8 .tf files are accepted" }, origin);
@@ -217,8 +223,8 @@ const server = createServer(async (req, res) => {
    const body = await readBody(req);
    if (!idOk(body.workspaceId)) return send(res, 400, { error: "Invalid workspace id" }, origin);
    const action = body.action;
-   const cwd = await getWorkspace(body.workspaceId);
    if (!["init", "fmt", "validate", "plan", "show", "apply", "destroy-plan", "show-destroy", "apply-destroy"].includes(action)) return send(res, 400, { error: "Action not allowlisted" }, origin);
+   const cwd = await getWorkspace(body.workspaceId);
    if ([...jobs.values()].some(j => j.workspaceId === body.workspaceId && j.status === "running")) return send(res, 409, { error: "A job is already running for this workspace" }, origin);
    if (!["init", "fmt"].includes(action) && !((await stat(join(cwd, "main.tf")).catch(() => null))?.isFile())) return send(res, 409, { error: "main.tf is required in this workspace" }, origin);
    const state = workspaceState.get(body.workspaceId);
