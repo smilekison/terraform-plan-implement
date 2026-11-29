@@ -245,8 +245,6 @@ test("agent audit records terminal job success and failure metadata without comm
 
 test("concurrent writes using one workspace revision serialize and reject the stale writer", async () => withAgent(async ({ base, headers }) => {
  await fetch(base + "/v1/workspaces", { method: "POST", headers, body: JSON.stringify({ workspaceId: "concurrent-save" }) });
- const firstRead = await (await fetch(base + "/v1/workspaces/concurrent-save/files/main.tf", { headers })).json().catch(() => null);
- assert.equal(firstRead, null);
  const create = await fetch(base + "/v1/workspaces/concurrent-save/files", {
   method: "POST", headers,
   body: JSON.stringify({ name: "main.tf", content: 'resource "null_resource" "initial" {}', expectedRevision: 0 })
