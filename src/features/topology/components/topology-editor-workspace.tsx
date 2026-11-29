@@ -12,10 +12,11 @@ import type {InfrastructureResource,ResourceKind,ResourceStatus,Topology} from "
 import type {ResourceNodeData} from "../resource-node";
 import {buildPreset,type TopologyPreset} from "../topology-presets";
 import {getInitialTopologyFocusIds} from "../topology-focus";
-import {ArchitectureChecks,ConnectionInspector,ResourcePalette,TopologyCanvas,TopologyInspector,TopologyPresetGallery} from "./index";
+import {appendTopologyResources,deleteTopologyResource,duplicateTopologyLink,duplicateTopologyResource,updateTopologyDetails} from "../topology-operations";
+import {ArchitectureChecks,ConnectionInspector,ResourcePalette,TopologyCanvas,TopologyInspector,TopologyPresetGallery,TopologySettings} from "./index";
 
 const labels:Record<ResourceKind,string>={internet:"Internet",vpc:"VPC",subnet:"Subnet",gateway:"Gateway","load-balancer":"Load balancer",compute:"Compute",database:"Database",cache:"Cache",firewall:"Firewall"};
-const toNodes=(model:Topology):Node<ResourceNodeData>[]=>model.resources.map(resource=>({id:resource.id,type:"resource",position:{x:resource.x,y:resource.y},data:{label:resource.name,kind:resource.kind,status:resource.status,region:resource.region,cidr:resource.cidr}}));
+const toNodes=(model:Topology):Node<ResourceNodeData>[]=>model.resources.map(resource=>({id:resource.id,type:"resource",position:{x:resource.x,y:resource.y},data:{label:resource.name,kind:resource.kind,status:resource.status,region:resource.region,cidr:resource.cidr,metadata:resource.metadata}}));
 type FlowEdge=Edge<{port?:number}>;
 const toEdges=(model:Topology):FlowEdge[]=>model.links.map(link=>({id:link.id,source:link.source,target:link.target,label:link.protocol,data:{port:link.port},animated:true}));
 
@@ -87,9 +88,10 @@ export function TopologyEditorWorkspace(){
  const addPreset=useCallback((preset:TopologyPreset)=>{
   const offsetY=nodes.length?Math.max(...nodes.map(node=>node.position.y))+360:0;
   const built=buildPreset(preset,projectId,0,offsetY);
-  const combined={...topology,...built};
-  setNodes(current=>[...current,...toNodes(combined)]);
-  setEdges(current=>[...current,...toEdges(combined)]);
+  const combined=appendTopologyResources(topology,built.resources,built.links);
+  setTopology(combined);
+  setNodes(current=>[...current,...toNodes({...topology,resources:built.resources,links:[]})]);
+  setEdges(current=>[...current,...toEdges({...topology,resources:[],links:built.links})]);
   const addedNodeIds=built.resources.map(resource=>resource.id);
   setFocusNodeIds(addedNodeIds);setFitVersion(version=>version+1);
   setSelected(addedNodeIds[0]??null);setSelectedEdgeId(null);
@@ -105,9 +107,31 @@ export function TopologyEditorWorkspace(){
  };
  const deleteSelected=()=>{
   if(!selected)return;
+  const next=deleteTopologyResource(model,selected);
+  setTopology(next);
   setNodes(current=>current.filter(node=>node.id!==selected));
   setEdges(current=>current.filter(edge=>edge.source!==selected&&edge.target!==selected));
-  setSelected(null);
+  setSelected(null);setFocusNodeIds([]);
+  setNotice("Resource deleted. All connections attached to it were removed.");
+ };
+ const duplicateSelected=()=>{
+  if(!selectedNode)return;
+  try{
+   const next=duplicateTopologyResource(model,selectedNode.id,`${selectedNode.id.split("-").slice(0,2).join("-")}-copy-${crypto.randomUUID().slice(0,8)}`);
+   const copy=next.resources[next.resources.length-1];
+   setNodes(current=>[...current,{...selectedNode,id:copy.id,position:{x:copy.x,y:copy.y},selected:true,data:{...selectedNode.data,label:copy.name,metadata:copy.metadata}}]);
+   setSelected(copy.id);setSelectedEdgeId(null);setFocusNodeIds([copy.id]);setFitVersion(version=>version+1);
+   setNotice("Resource duplicated. The copy is independent; its connections have not been copied.");
+  }catch(error){setNotice(error instanceof Error?error.message:"Could not duplicate resource.");}
+ };
+ const duplicateSelectedConnection=()=>{
+  if(!selectedEdge)return;
+  try{
+   const next=duplicateTopologyLink(model,selectedEdge.id,`link-${crypto.randomUUID()}`);
+   const copy=next.links[next.links.length-1];
+   setEdges(current=>[...current,{...selectedEdge,id:copy.id,selected:true}]);
+   setSelectedEdgeId(copy.id);setNotice("Connection duplicated with the same endpoints, protocol and port.");
+  }catch(error){setNotice(error instanceof Error?error.message:"Could not duplicate connection.");}
  };
 
  const importTopology=async(file?:File)=>{
@@ -138,6 +162,7 @@ export function TopologyEditorWorkspace(){
    <button className="btn" onClick={()=>downloadJson(model,"infrasim-topology.json")} disabled={!hydrated}><Download size={14}/>Export</button>
    <button className="btn btn-primary" onClick={()=>setNotice(errors.length?`Validation found ${errors.length} errors and ${warnings.length} warnings. Review the checks.`:"Validation complete: no blocking architecture errors detected.")} disabled={!hydrated}><CheckCircle2 size={14}/>Validate</button>
   </div>}/>
+  <TopologySettings name={topology.name} description={topology.description} onSave={(name,description)=>{setTopology(current=>updateTopologyDetails(current,{name,description}));setNotice("Architecture details saved.");}}/>
   <div className="topology-status-strip"><div><span className="topology-live-dot"/><strong>{activeProject?.name??"Active project"}</strong><span>Local design workspace</span></div><div className="topology-status-counts"><span><b>{nodes.length}</b> resources</span><span><b>{edges.length}</b> connections</span><span className={errors.length?"topology-error-text":""}><b>{errors.length}</b> errors</span><span className={warnings.length?"topology-warning-text":""}><b>{warnings.length}</b> warnings</span></div></div>
   {notice&&<div className="topology-notice" role="status">{notice}<button onClick={()=>setNotice("")} aria-label="Dismiss notice">×</button></div>}
   {!hydrated&&<div className="card" role="status">Loading project topology…</div>}
@@ -155,7 +180,8 @@ export function TopologyEditorWorkspace(){
         setEdges(current=>current.map(edge=>edge.id===selectedEdge.id?{...edge,data:{...edge.data,port}}:edge));
        }else setNotice("Port must be a whole number between 0 and 65535.");
       }}
-      onDelete={()=>{setEdges(current=>current.filter(edge=>edge.id!==selectedEdge.id));setSelectedEdgeId(null);}}
+      onDuplicate={duplicateSelectedConnection}
+      onDelete={()=>{setEdges(current=>current.filter(edge=>edge.id!==selectedEdge.id));setSelectedEdgeId(null);setNotice("Connection deleted.");}}
      />
     ) : (
      <TopologyInspector
@@ -164,6 +190,8 @@ export function TopologyEditorWorkspace(){
       onRegionChange={value=>updateSelected({region:value})}
       onStatusChange={value=>updateSelected({status:value})}
       onCidrChange={value=>updateSelected({cidr:value||undefined})}
+      onMetadataChange={value=>{try{const metadata=JSON.parse(value) as unknown;if(!metadata||Array.isArray(metadata)||typeof metadata!=="object"||Object.values(metadata).some(item=>typeof item!=="string"))throw new Error("Metadata must be a JSON object containing string values.");updateSelected({metadata:metadata as Record<string,string>});setNotice("Resource metadata saved.");}catch(error){setNotice(error instanceof Error?error.message:"Invalid metadata JSON.");}}}
+      onDuplicate={duplicateSelected}
       onDelete={deleteSelected}
      />
     )}

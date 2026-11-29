@@ -7,7 +7,7 @@ export const topologyPresets:TopologyPreset[]=[
  {id:"app-data",name:"Application + data",level:"Common pattern",description:"Application compute tier connected to a database and cache.",resources:[["internet","Internet",90,170],["load-balancer","Load balancer",370,170],["compute","Application",660,170],["database","Database",980,90],["cache","Cache",980,260]],links:[[0,1,"HTTPS"],[1,2,"HTTP"],[2,3,"TCP"],[2,4,"TCP"]]}
 ];
 export function buildPreset(preset:TopologyPreset,projectId:string,offsetX=0,offsetY=0):Pick<Topology,"resources"|"links">{
- const prefix=`${preset.id}-${Date.now().toString(36)}`;
+ const prefix=`${preset.id}-${crypto.randomUUID().slice(0,12)}`;
  const resources:InfrastructureResource[]=preset.resources.map(([kind,name,x,y,cidr],i)=>({id:`${prefix}-r${i+1}`,name,kind,region:"eu-west-1",status:"healthy",x:x+offsetX,y:y+offsetY,...(cidr?{cidr}:{})}));
  const links:InfrastructureLink[]=preset.links.map(([source,target,protocol],i)=>({id:`${prefix}-l${i+1}`,source:resources[source].id,target:resources[target].id,protocol}));
  return {resources,links};
