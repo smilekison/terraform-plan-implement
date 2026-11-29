@@ -52,8 +52,8 @@ export function InfrastructurePage() {
             {resources.length ? (
               <div style={{ overflowX: "auto" }}>
                 <table className="table">
-                  <thead><tr><th>Resource</th><th>Type</th><th>Region</th><th>Zone / CIDR</th><th>Status</th></tr></thead>
-                  <tbody>{resources.map(resource => <tr key={resource.id}><td style={{ color: "#e3edf8" }}>{resource.name}<div className="mini-meta">{resource.id}</div></td><td>{resource.kind}</td><td>{resource.region}</td><td>{resource.zone ?? resource.cidr ?? "—"}</td><td><span className={`status${resource.status === "failed" || resource.status === "warning" ? " warn" : ""}`}>{resource.status}</span></td></tr>)}</tbody>
+                  <thead><tr><th>Resource / Terraform address</th><th>Type</th><th>Region</th><th>Zone / CIDR</th><th>Status</th></tr></thead>
+                  <tbody>{resources.map(resource => <tr key={resource.id}><td style={{ color: "#e3edf8" }}>{resource.name}<div className="mini-meta">{resource.metadata?.terraformAddress ?? resource.id}</div></td><td>{resource.kind}</td><td>{resource.region}</td><td>{resource.zone ?? resource.cidr ?? "—"}</td><td><span className={`status${resource.status === "failed" || resource.status === "warning" ? " warn" : ""}`}>{resource.status}</span></td></tr>)}</tbody>
                 </table>
               </div>
             ) : (

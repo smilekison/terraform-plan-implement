@@ -44,6 +44,7 @@ export function filterInfrastructureResources(
       resource.region,
       resource.zone ?? "",
       resource.cidr ?? "",
+      resource.metadata?.terraformAddress ?? "",
     ].some(value => value.toLocaleLowerCase().includes(normalized));
     return matchesQuery && (status === "all" || resource.status === status);
   });
