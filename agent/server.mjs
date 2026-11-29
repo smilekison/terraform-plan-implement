@@ -1,44 +1,114 @@
-import {createServer} from "node:http";
-import {spawn} from "node:child_process";
-import {randomBytes,createHash,timingSafeEqual} from "node:crypto";
-import {mkdir,realpath,readFile,stat} from "node:fs/promises";
-import {resolve,join,sep} from "node:path";
-import {homedir} from "node:os";
-const host="127.0.0.1",port=Number(process.env.INFRASIM_AGENT_PORT||4318),root=resolve(process.env.INFRASIM_AGENT_WORKSPACE_ROOT||join(homedir(),".infrasim","workspaces"));
-const token=process.env.INFRASIM_AGENT_TOKEN||randomBytes(32).toString("base64url"),jobs=new Map(),workspaces=new Map(),plans=new Map();
-const origins=new Set((process.env.INFRASIM_AGENT_ORIGINS||"http://localhost:3000,http://127.0.0.1:3000").split(",").map(x=>x.trim()));
-const idOk=x=>typeof x==="string"&&/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/.test(x);
-const equal=(a,b)=>{const x=Buffer.from(a||""),y=Buffer.from(b||"");return x.length===y.length&&timingSafeEqual(x,y)};
-const send=(res,status,data,origin)=>{res.writeHead(status,{"content-type":"application/json; charset=utf-8","cache-control":"no-store",...(origin?{"access-control-allow-origin":origin,vary:"Origin"}:{})});res.end(JSON.stringify(data))};
-async function readBody(req){let s="";for await(const c of req){s+=c;if(s.length>16384)throw Error("Request body exceeds 16 KB");}try{return s?JSON.parse(s):{}}catch{throw Error("Invalid JSON body")}}
-async function getWorkspace(id){if(!idOk(id))throw Error("Invalid workspace id");await mkdir(root,{recursive:true,mode:0o700});const base=await realpath(root),path=resolve(base,id);if(!path.startsWith(base+sep))throw Error("Workspace path rejected");await mkdir(path,{recursive:true,mode:0o700});const actual=await realpath(path);if(!actual.startsWith(base+sep))throw Error("Workspace symlink rejected");await mkdir(join(actual,".infrasim"),{recursive:true,mode:0o700});workspaces.set(id,actual);return actual}
-function startJob(workspaceId,action){
- const cwd=workspaces.get(workspaceId),id=randomBytes(12).toString("hex");
- const args={init:["init","-input=false","-no-color","-lock-timeout=2m"],validate:["validate","-no-color"],plan:["plan","-input=false","-no-color","-lock-timeout=2m","-detailed-exitcode","-out=.infrasim/approved.tfplan"],show:["show","-json",".infrasim/approved.tfplan"],apply:["apply","-input=false","-no-color","-lock-timeout=2m",".infrasim/approved.tfplan"]}[action];
- const job={id,workspaceId,action,status:"running",startedAt:new Date().toISOString(),output:"",exitCode:null};jobs.set(id,job);
- const child=spawn(process.env.TERRAFORM_BINARY||"terraform",args,{cwd,shell:false,windowsHide:true,env:{PATH:process.env.PATH||"",HOME:process.env.HOME||homedir(),USERPROFILE:process.env.USERPROFILE||homedir(),TF_CLI_CONFIG_FILE:process.env.TF_CLI_CONFIG_FILE||"",TF_IN_AUTOMATION:"1",TF_INPUT:"0",AWS_ACCESS_KEY_ID:process.env.AWS_ACCESS_KEY_ID||"",AWS_SECRET_ACCESS_KEY:process.env.AWS_SECRET_ACCESS_KEY||"",AWS_SESSION_TOKEN:process.env.AWS_SESSION_TOKEN||"",AWS_PROFILE:process.env.AWS_PROFILE||"",AWS_REGION:process.env.AWS_REGION||"",AWS_DEFAULT_REGION:process.env.AWS_DEFAULT_REGION||""},stdio:["ignore","pipe","pipe"]});
- const append=c=>{job.output=(job.output+c.toString()).replace(/(AWS_SECRET_ACCESS_KEY|AWS_SESSION_TOKEN)(\s*[=:]\s*)[^\s]+/gi,"$1$2[REDACTED]").slice(0,1048576)};
- child.stdout.on("data",append);child.stderr.on("data",append);
- const timer=setTimeout(()=>child.kill("SIGTERM"),900000);
- child.on("error",e=>{clearTimeout(timer);job.status="failed";append("\nTerraform launch error: "+e.message);job.finishedAt=new Date().toISOString()});
- child.on("close",async(code,signal)=>{clearTimeout(timer);job.exitCode=code;job.finishedAt=new Date().toISOString();job.status=code===0||(action==="plan"&&code===2)?"succeeded":"failed";if(signal)append("\nTerminated: "+signal);if(job.status==="succeeded"&&action==="plan"){try{const file=join(cwd,".infrasim","approved.tfplan"),sha256=createHash("sha256").update(await readFile(file)).digest("hex");plans.set(workspaceId,{file,sha256,createdAt:job.finishedAt});job.planSha256=sha256}catch(e){job.status="failed";append("\nPlan artifact verification failed: "+e.message)}}});
+import { createServer } from "node:http";
+import { spawn } from "node:child_process";
+import { randomBytes, createHash, timingSafeEqual } from "node:crypto";
+import { mkdir, realpath, readFile, stat, writeFile, lstat } from "node:fs/promises";
+import { resolve, join, sep } from "node:path";
+import { homedir } from "node:os";
+
+const host = "127.0.0.1";
+const port = Number(process.env.INFRASIM_AGENT_PORT || 4318);
+const root = resolve(process.env.INFRASIM_AGENT_WORKSPACE_ROOT || join(homedir(), ".infrasim", "workspaces"));
+const token = process.env.INFRASIM_AGENT_TOKEN || randomBytes(32).toString("base64url");
+const jobs = new Map(), workspaces = new Map(), plans = new Map();
+const origins = new Set((process.env.INFRASIM_AGENT_ORIGINS || "http://localhost:3000,http://127.0.0.1:3000").split(",").map(x => x.trim()).filter(Boolean));
+const idOk = x => typeof x === "string" && /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/.test(x);
+const fileOk = x => typeof x === "string" && /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,99}\.tf$/.test(x) && !x.includes("..") && !x.startsWith(".");
+const equal = (a, b) => { const x = Buffer.from(a || ""), y = Buffer.from(b || ""); return x.length === y.length && timingSafeEqual(x, y); };
+const send = (res, status, data, origin) => { res.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...(origin ? { "access-control-allow-origin": origin, vary: "Origin" } : {}) }); res.end(JSON.stringify(data)); };
+async function readBody(req, max = 16384) { let s = ""; for await (const c of req) { s += c; if (Buffer.byteLength(s) > max) throw Error("Request body exceeds the allowed size"); } try { return s ? JSON.parse(s) : {}; } catch { throw Error("Invalid JSON body"); } }
+async function getWorkspace(id) {
+ if (!idOk(id)) throw Error("Invalid workspace id");
+ await mkdir(root, { recursive: true, mode: 0o700 });
+ const base = await realpath(root), path = resolve(base, id);
+ if (!path.startsWith(base + sep)) throw Error("Workspace path rejected");
+ await mkdir(path, { recursive: true, mode: 0o700 });
+ const actual = await realpath(path);
+ if (!actual.startsWith(base + sep)) throw Error("Workspace symlink rejected");
+ await mkdir(join(actual, ".infrasim"), { recursive: true, mode: 0o700 });
+ workspaces.set(id, actual); return actual;
+}
+async function listFiles(workspaceId) {
+ const cwd = await getWorkspace(workspaceId);
+ const { readdir } = await import("node:fs/promises");
+ const names = (await readdir(cwd, { withFileTypes: true })).filter(e => e.isFile() && fileOk(e.name)).map(e => e.name).sort();
+ return Promise.all(names.map(async name => ({ name, size: (await stat(join(cwd, name))).size })));
+}
+function startJob(workspaceId, action) {
+ const cwd = workspaces.get(workspaceId), id = randomBytes(12).toString("hex");
+ const args = {
+  init: ["init", "-input=false", "-no-color", "-lock-timeout=2m"],
+  validate: ["validate", "-no-color"],
+  plan: ["plan", "-input=false", "-no-color", "-lock-timeout=2m", "-detailed-exitcode", "-out=.infrasim/approved.tfplan"],
+  show: ["show", "-json", ".infrasim/approved.tfplan"],
+  apply: ["apply", "-input=false", "-no-color", "-lock-timeout=2m", ".infrasim/approved.tfplan"]
+ }[action];
+ const job = { id, workspaceId, action, status: "running", startedAt: new Date().toISOString(), output: "", exitCode: null };
+ jobs.set(id, job);
+ const child = spawn(process.env.TERRAFORM_BINARY || "terraform", args, { cwd, shell: false, windowsHide: true, env: {
+  PATH: process.env.PATH || "", HOME: process.env.HOME || homedir(), USERPROFILE: process.env.USERPROFILE || homedir(),
+  TF_CLI_CONFIG_FILE: process.env.TF_CLI_CONFIG_FILE || "", TF_IN_AUTOMATION: "1", TF_INPUT: "0",
+  AWS_ACCESS_KEY_ID: process.env.AWS_ACCESS_KEY_ID || "", AWS_SECRET_ACCESS_KEY: process.env.AWS_SECRET_ACCESS_KEY || "",
+  AWS_SESSION_TOKEN: process.env.AWS_SESSION_TOKEN || "", AWS_PROFILE: process.env.AWS_PROFILE || "",
+  AWS_REGION: process.env.AWS_REGION || "", AWS_DEFAULT_REGION: process.env.AWS_DEFAULT_REGION || ""
+ }, stdio: ["ignore", "pipe", "pipe"] });
+ const append = c => { job.output = (job.output + c.toString()).replace(/(AWS_SECRET_ACCESS_KEY|AWS_SESSION_TOKEN)(\s*[=:]\s*)[^\s]+/gi, "$1$2[REDACTED]").slice(0, 1048576); };
+ child.stdout.on("data", append); child.stderr.on("data", append);
+ const timer = setTimeout(() => child.kill("SIGTERM"), 900000);
+ child.on("error", e => { clearTimeout(timer); job.status = "failed"; append("\nTerraform launch error: " + e.message); job.finishedAt = new Date().toISOString(); });
+ child.on("close", async (code, signal) => {
+  clearTimeout(timer); job.exitCode = code; job.finishedAt = new Date().toISOString();
+  job.status = code === 0 || (action === "plan" && code === 2) ? "succeeded" : "failed";
+  if (signal) append("\nTerminated: " + signal);
+  if (job.status === "succeeded" && action === "plan") {
+   try { const file = join(cwd, ".infrasim", "approved.tfplan"), sha256 = createHash("sha256").update(await readFile(file)).digest("hex"); plans.set(workspaceId, { file, sha256, createdAt: job.finishedAt }); job.planSha256 = sha256; }
+   catch (e) { job.status = "failed"; append("\nPlan artifact verification failed: " + e.message); }
+  }
+ });
  return job;
 }
-const server=createServer(async(req,res)=>{const origin=req.headers.origin;if(origin&&!origins.has(origin))return send(res,403,{error:"Origin not allowed"},null);if(req.method==="OPTIONS"){res.writeHead(204,{"access-control-allow-origin":origin||"null","access-control-allow-methods":"GET,POST,OPTIONS","access-control-allow-headers":"Authorization,Content-Type",vary:"Origin"});return res.end()}
- if(req.url==="/health"&&req.method==="GET")return send(res,200,{status:"ok",service:"infrasim-local-agent"},origin);
- if(!equal(req.headers.authorization?.replace(/^Bearer\s+/i,""),token))return send(res,401,{error:"Unauthorized"},origin);
- try{const url=new URL(req.url||"/","http://127.0.0.1");
- if(req.method==="POST"&&url.pathname==="/v1/workspaces"){const b=await readBody(req);await getWorkspace(b.workspaceId);return send(res,201,{workspaceId:b.workspaceId,ready:true},origin)}
- if(req.method==="GET"&&url.pathname==="/v1/workspaces")return send(res,200,{workspaces:[...workspaces.keys()].map(id=>({id,plan:plans.get(id)?{sha256:plans.get(id).sha256,createdAt:plans.get(id).createdAt}:null}))},origin);
- if(req.method==="POST"&&url.pathname==="/v1/jobs"){const b=await readBody(req);if(!idOk(b.workspaceId))return send(res,400,{error:"Invalid workspace id"},origin);const cwd=await getWorkspace(b.workspaceId),action=b.action;if(!["init","validate","plan","show","apply"].includes(action))return send(res,400,{error:"Action not allowlisted"},origin);
- if([...jobs.values()].some(j=>j.workspaceId===b.workspaceId&&j.status==="running"))return send(res,409,{error:"A job is already running for this workspace"},origin);
- if(action!=="init"&&!((await stat(join(cwd,"main.tf")).catch(()=>null))?.isFile()))return send(res,409,{error:"main.tf is required in this workspace"},origin);
- if(action!=="init"&&![...jobs.values()].some(j=>j.workspaceId===b.workspaceId&&j.action==="init"&&j.status==="succeeded"))return send(res,409,{error:"Run init successfully first"},origin);
- if(action==="plan"&&![...jobs.values()].some(j=>j.workspaceId===b.workspaceId&&j.action==="validate"&&j.status==="succeeded"))return send(res,409,{error:"Run terraform validate successfully before planning"},origin);
- if(action==="show"||action==="apply"){const p=plans.get(b.workspaceId);if(!p||b.planSha256!==p.sha256||(action==="apply"&&b.approved!==true))return send(res,409,{error:"Exact saved plan SHA and explicit approval are required"},origin);if(createHash("sha256").update(await readFile(p.file)).digest("hex")!==p.sha256)return send(res,409,{error:"Saved plan changed; generate a new plan"},origin)}
- const job=startJob(b.workspaceId,action);return send(res,202,{jobId:job.id,status:job.status,action},origin)}
- const match=url.pathname.match(/^\/v1\/jobs\/([a-f0-9]{24})$/);if(req.method==="GET"&&match){const j=jobs.get(match[1]);return j?send(res,200,j,origin):send(res,404,{error:"Job not found"},origin)}
- return send(res,404,{error:"Route not found"},origin)
- }catch(e){return send(res,400,{error:e instanceof Error?e.message:"Request failed"},origin)}
+const server = createServer(async (req, res) => {
+ const origin = req.headers.origin;
+ if (origin && !origins.has(origin)) return send(res, 403, { error: "Origin not allowed" });
+ if (req.method === "OPTIONS") { res.writeHead(204, { "access-control-allow-origin": origin || "null", "access-control-allow-methods": "GET,POST,OPTIONS", "access-control-allow-headers": "Authorization,Content-Type", vary: "Origin" }); return res.end(); }
+ if (req.url === "/health" && req.method === "GET") return send(res, 200, { status: "ok", service: "infrasim-local-agent", version: 2 });
+ if (!equal(req.headers.authorization?.replace(/^Bearer\s+/i, ""), token)) return send(res, 401, { error: "Unauthorized" }, origin);
+ try {
+  const url = new URL(req.url || "/", "http://127.0.0.1");
+  if (req.method === "POST" && url.pathname === "/v1/workspaces") { const b = await readBody(req); await getWorkspace(b.workspaceId); return send(res, 201, { workspaceId: b.workspaceId, ready: true, files: await listFiles(b.workspaceId) }, origin); }
+  if (req.method === "GET" && url.pathname === "/v1/workspaces") return send(res, 200, { workspaces: await Promise.all([...workspaces.keys()].map(async id => ({ id, files: await listFiles(id), plan: plans.get(id) ? { sha256: plans.get(id).sha256, createdAt: plans.get(id).createdAt } : null }))) }, origin);
+  const fileMatch = url.pathname.match(/^\/v1\/workspaces\/([a-zA-Z0-9_-]{1,64})\/files$/);
+  if (fileMatch && req.method === "GET") return send(res, 200, { files: await listFiles(fileMatch[1]) }, origin);
+  if (fileMatch && req.method === "POST") {
+   const b = await readBody(req, 1024 * 1024 + 2048);
+   if (!fileOk(b.name) || typeof b.content !== "string") return send(res, 400, { error: "Only named UTF-8 .tf files are accepted" }, origin);
+   if (Buffer.byteLength(b.content, "utf8") > 1024 * 1024) return send(res, 413, { error: "Terraform file exceeds 1 MB" }, origin);
+   if (b.content.includes("\u0000")) return send(res, 400, { error: "Binary content is not allowed" }, origin);
+   const cwd = await getWorkspace(fileMatch[1]), target = join(cwd, b.name);
+   const prior = await lstat(target).catch(() => null);
+   if (prior?.isSymbolicLink() || (prior && !prior.isFile())) return send(res, 409, { error: "Target is not a regular file" }, origin);
+   await writeFile(target, b.content, { encoding: "utf8", mode: 0o600 });
+   plans.delete(fileMatch[1]);
+   return send(res, 200, { saved: true, file: { name: b.name, size: Buffer.byteLength(b.content, "utf8") }, files: await listFiles(fileMatch[1]) }, origin);
+  }
+  if (req.method === "POST" && url.pathname === "/v1/jobs") {
+   const b = await readBody(req); if (!idOk(b.workspaceId)) return send(res, 400, { error: "Invalid workspace id" }, origin);
+   const cwd = await getWorkspace(b.workspaceId), action = b.action;
+   if (!["init", "validate", "plan", "show", "apply"].includes(action)) return send(res, 400, { error: "Action not allowlisted" }, origin);
+   if ([...jobs.values()].some(j => j.workspaceId === b.workspaceId && j.status === "running")) return send(res, 409, { error: "A job is already running for this workspace" }, origin);
+   if (action !== "init" && !((await stat(join(cwd, "main.tf")).catch(() => null))?.isFile())) return send(res, 409, { error: "main.tf is required in this workspace" }, origin);
+   if (action !== "init" && ![...jobs.values()].some(j => j.workspaceId === b.workspaceId && j.action === "init" && j.status === "succeeded")) return send(res, 409, { error: "Run init successfully first" }, origin);
+   if (action === "plan" && ![...jobs.values()].some(j => j.workspaceId === b.workspaceId && j.action === "validate" && j.status === "succeeded")) return send(res, 409, { error: "Run terraform validate successfully before planning" }, origin);
+   if (action === "show" || action === "apply") {
+    const p = plans.get(b.workspaceId);
+    if (!p || b.planSha256 !== p.sha256 || (action === "apply" && b.approved !== true)) return send(res, 409, { error: "Exact saved plan SHA and explicit approval are required" }, origin);
+    if (createHash("sha256").update(await readFile(p.file)).digest("hex") !== p.sha256) return send(res, 409, { error: "Saved plan changed; generate a new plan" }, origin);
+   }
+   const job = startJob(b.workspaceId, action); return send(res, 202, { jobId: job.id, status: job.status, action }, origin);
+  }
+  const match = url.pathname.match(/^\/v1\/jobs\/([a-f0-9]{24})$/);
+  if (req.method === "GET" && match) { const j = jobs.get(match[1]); return j ? send(res, 200, j, origin) : send(res, 404, { error: "Job not found" }, origin); }
+  return send(res, 404, { error: "Route not found" }, origin);
+ } catch (e) { return send(res, 400, { error: e instanceof Error ? e.message : "Request failed" }, origin); }
 });
-await mkdir(root,{recursive:true,mode:0o700});server.listen(port,host,()=>{console.log("InfraSim agent listening on http://"+host+":"+port);console.log("Workspace root: "+root);console.log("Bearer token (copy into local-agent settings): "+token);console.log("Never expose this localhost-only agent publicly.")});
+await mkdir(root, { recursive: true, mode: 0o700 });
+server.listen(port, host, () => { console.log("InfraSim agent listening on http://" + host + ":" + port); console.log("Workspace root: " + root); console.log("Bearer token (copy into local-agent settings): " + token); console.log("Never expose this localhost-only agent publicly."); });

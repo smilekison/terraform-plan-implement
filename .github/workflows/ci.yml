@@ -36,6 +36,8 @@ jobs:
         run: npm run typecheck
       - name: Unit tests
         run: npm run test
+      - name: Local Terraform agent tests
+        run: npm run test:agent
       - name: Production build
         run: npm run build
       - name: Build production Docker image

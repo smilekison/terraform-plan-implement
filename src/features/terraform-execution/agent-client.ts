@@ -1,0 +1,27 @@
+"use client";
+
+export const AGENT_URL = "http://127.0.0.1:4318";
+export type AgentJob = { id: string; workspaceId: string; action: string; status: "running" | "succeeded" | "failed"; startedAt: string; finishedAt?: string; output: string; exitCode: number | null; planSha256?: string };
+export type AgentFile = { name: string; size: number };
+export type AgentHealth = { status: string; service: string; version?: number };
+export class AgentError extends Error { constructor(message: string, readonly status?: number) { super(message); this.name = "AgentError"; } }
+
+export function createAgentClient(token: string) {
+ const headers = { authorization: `Bearer ${token}`, "content-type": "application/json" };
+ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  let response: Response;
+  try { response = await fetch(AGENT_URL + path, { ...init, headers: { ...headers, ...(init.headers || {}) }, cache: "no-store", signal: init.signal ?? AbortSignal.timeout(10000) }); }
+  catch (error) { throw new AgentError(error instanceof Error ? error.message : "Could not reach the local agent"); }
+  const body = await response.json().catch(() => ({})) as { error?: string };
+  if (!response.ok) throw new AgentError(body.error || `Agent request failed (${response.status})`, response.status);
+  return body as T;
+ }
+ return {
+  health: async () => { const response = await fetch(AGENT_URL + "/health", { cache: "no-store", signal: AbortSignal.timeout(5000) }).catch(() => null); if (!response?.ok) throw new AgentError("Local agent is not reachable. Start it on this computer first."); return response.json() as Promise<AgentHealth>; },
+  createWorkspace: (workspaceId: string) => request<{ workspaceId: string; ready: boolean; files: AgentFile[] }>("/v1/workspaces", { method: "POST", body: JSON.stringify({ workspaceId }) }),
+  saveFile: (workspaceId: string, name: string, content: string) => request<{ saved: boolean; file: AgentFile; files: AgentFile[] }>(`/v1/workspaces/${encodeURIComponent(workspaceId)}/files`, { method: "POST", body: JSON.stringify({ name, content }) }),
+  listFiles: (workspaceId: string) => request<{ files: AgentFile[] }>(`/v1/workspaces/${encodeURIComponent(workspaceId)}/files`),
+  startJob: (workspaceId: string, action: string, planSha256?: string, approved?: boolean) => request<{ jobId: string; status: string; action: string }>("/v1/jobs", { method: "POST", body: JSON.stringify({ workspaceId, action, ...(planSha256 ? { planSha256 } : {}), ...(approved ? { approved: true } : {}) }) }),
+  getJob: (jobId: string) => request<AgentJob>(`/v1/jobs/${encodeURIComponent(jobId)}`)
+ };
+}
