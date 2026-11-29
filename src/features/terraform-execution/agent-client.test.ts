@@ -36,3 +36,9 @@ describe("Terraform job cancellation",()=>{
   vi.restoreAllMocks();
  });
 });
+
+test("AgentError retains conflict response status for cancel reconciliation", () => {
+ const error = new (requireAgentError())("Only a running job can be cancelled", 409);
+ assert.equal(error.status, 409);
+ assert.equal(error.name, "AgentError");
+});
