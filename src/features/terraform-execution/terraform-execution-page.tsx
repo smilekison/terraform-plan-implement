@@ -210,7 +210,7 @@ export function TerraformExecutionPage() {
    let savedFiles=listing.files;
    for(const file of generatedFiles){
     const result=await client.saveFile(workspaceId,file.name,file.content,revision);
-    revision=result.revision;savedFiles=result.files;
+    revision=result.revision;
    }
    const refreshed=await client.listFiles(workspaceId);
    const mainFile=await client.readFile(workspaceId,"main.tf");
