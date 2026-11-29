@@ -46,6 +46,7 @@ export function TerraformExecutionPage() {
  const [source, setSource] = useState(STARTER_CONFIGURATION);
  const [activeFile, setActiveFile] = useState("main.tf");
  const [newFileName, setNewFileName] = useState("");
+ const [variableValues,setVariableValues]=useState("");
  const [workspaceRevision, setWorkspaceRevision] = useState<number | null>(null);
  const [sourceDirty, setSourceDirty] = useState(false);
  const [loadingFile, setLoadingFile] = useState(false);
@@ -217,6 +218,9 @@ export function TerraformExecutionPage() {
     revision=result.revision;
    }
    const refreshed=await client.listFiles(workspaceId);
+   const variableTemplate=generatedBundle.bundle.files.find(file=>file.name==="terraform.tfvars")?.content;
+   const variableFile=refreshed.files.find(file=>file.name==="terraform.tfvars");
+   if(variableTemplate&&variableFile){const saved=await client.readFile(workspaceId,"terraform.tfvars");if(saved)setVariableValues(saved.content);}
    const mainFile=await client.readFile(workspaceId,"main.tf");
    setFiles(refreshed.files);setWorkspaceRevision(refreshed.revision);
    if(mainFile){setActiveFile("main.tf");setSource(mainFile.content);setSourceDirty(false);}
