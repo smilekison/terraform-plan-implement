@@ -32,7 +32,7 @@ export function TerraformImportPage() {
       return;
     }
     if (!topologyHydrated) {
-      setError("Wait for the active project's topology to finish loading before importing.");
+      setError("Wait for the active project&apos;s topology to finish loading before importing.");
       return;
     }
     try {
@@ -83,7 +83,7 @@ export function TerraformImportPage() {
         description={`Convert a Terraform show -json plan into a reviewable resource model for ${project?.name ?? "the active project"}.`}
         action={<span className="tag">Static analysis only</span>}
       />
-      {!topologyHydrated && <div className="card" role="status" style={{ marginBottom: 12 }}>Loading the active project's topology…</div>}
+      {!topologyHydrated && <div className="card" role="status" style={{ marginBottom: 12 }}>Loading the active project&apos;s topology…</div>}
       <div className="two-col">
         <section className="card">
           <div className="section-row"><FileJson color="#80e0c1" size={20} /><div className="card-title">Upload plan JSON</div></div>
@@ -100,7 +100,7 @@ export function TerraformImportPage() {
         <section className="card">
           <div className="section-row"><ShieldCheck color="#80e0c1" size={20} /><div className="card-title">Import safety</div></div>
           <div className="mini-list" style={{ marginTop: 17 }}>
-            {["JSON is parsed as data only", "No terraform init, plan, apply, provider, or module execution", "No network requests or cloud credentials", "Unsupported resource types are reported, not executed", "Import affects only the active project's local topology"].map((item) => (
+            {["JSON is parsed as data only", "No terraform init, plan, apply, provider, or module execution", "No network requests or cloud credentials", "Unsupported resource types are reported, not executed", "Import affects only the active project&apos;s local topology"].map((item) => (
               <div className="mini-row" key={item}><span style={{ fontSize: 11 }}>{item}</span><span className="status">Enforced</span></div>
             ))}
           </div>
@@ -125,7 +125,7 @@ export function TerraformImportPage() {
           ) : <div className="empty">No supported resources found.</div>}
           {result.warnings.map((warning) => <div className="card-sub" key={warning} style={{ color: "#e7bc79", marginTop: 8 }}>• {warning}</div>)}
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginTop: 16 }}>
-            <div className="card-sub">Resources are added to the active project's local model. Dependency connections are reconstructed when Terraform references identify imported resources.</div>
+            <div className="card-sub">Resources are added to the active project&apos;s local model. Dependency connections are reconstructed when Terraform references identify imported resources.</div>
             <button className="btn btn-primary" disabled={!topologyHydrated || result.resources.length === 0} onClick={addToWorkspace}><Plus size={13} /> Add to project topology</button>
           </div>
         </section>
