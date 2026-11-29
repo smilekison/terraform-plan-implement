@@ -15,7 +15,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "agent": "node agent/server.mjs",
-    "test:agent": "node --test agent/server.test.mjs"
+    "test:agent": "node --test --test-concurrency=1 agent/server.test.mjs"
   },
   "dependencies": {
     "@xyflow/react": "^12.8.2",
