@@ -41,9 +41,10 @@ export function TopologyEditorWorkspace(){
   const loaded=topologyRef.current;
   const loadedNodes=toNodes(loaded);
   setNodes(loadedNodes);setEdges(toEdges(loaded));
-  setFocusNodeIds(getInitialTopologyFocusIds(loaded.resources));
+  const initialFocusIds=getInitialTopologyFocusIds(loaded.resources);
+  setFocusNodeIds(initialFocusIds);
   setFitVersion(version=>version+1);
-  setSelected(null);setSelectedEdgeId(null);setLoadedProjectId(projectId);
+  setSelected(initialFocusIds[0]??null);setSelectedEdgeId(null);setLoadedProjectId(projectId);
  },[projectId,hydrated,topology.id,setNodes,setEdges]);
 
  const model=useMemo<Topology>(()=>({...topology,
@@ -122,8 +123,9 @@ export function TopologyEditorWorkspace(){
    const duplicateLinks=linkIds.size!==checked.data.links.length;
    if(duplicateResources||duplicateLinks){setNotice("Import rejected: duplicate resource or connection identifiers were found.");return;}
    setTopology(checked.data);setNodes(toNodes(checked.data));setEdges(toEdges(checked.data));
-   setFocusNodeIds(checked.data.resources.map(resource=>resource.id));setFitVersion(version=>version+1);
-   setSelected(null);setSelectedEdgeId(null);
+   const importedNodeIds=checked.data.resources.map(resource=>resource.id);
+   setFocusNodeIds(importedNodeIds);setFitVersion(version=>version+1);
+   setSelected(importedNodeIds[0]??null);setSelectedEdgeId(null);
    setNotice(`Imported ${checked.data.resources.length} resources and ${checked.data.links.length} connections.`);
   }catch(error){setNotice(error instanceof Error?error.message:"Import rejected: choose a valid InfraSim topology JSON file.");}
   finally{if(importInput.current)importInput.current.value="";}
