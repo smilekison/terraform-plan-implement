@@ -195,3 +195,11 @@ test("workspace revision prevents stale browser edits from overwriting newer con
  assert.match(final.content, /two/);
  assert.doesNotMatch(final.content, /stale/);
 }));
+
+test("job requests reject unsupported actions before creating workspace directories", async () => withAgent(async ({ base, headers, root }) => {
+ const response = await fetch(base + "/v1/jobs", { method: "POST", headers, body: JSON.stringify({ workspaceId: "should-not-exist", action: "shell" }) });
+ assert.equal(response.status, 400);
+ assert.match((await response.json()).error, /not allowlisted/i);
+ const dirs = await (await import("node:fs/promises")).readdir(root);
+ assert.equal(dirs.includes("should-not-exist"), false);
+}));

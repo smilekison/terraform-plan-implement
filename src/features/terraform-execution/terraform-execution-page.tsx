@@ -119,6 +119,7 @@ export function TerraformExecutionPage() {
   setBusy(true); setError(""); setMessage(""); setActiveAction(action);
   try {
    const started = await client.startJob(workspaceId, action, sha, approved, destroyApproved);
+   setMessage(`${action} started. Waiting for the local Terraform process…`);
    const poll = async () => {
     try {
      const current = await client.getJob(started.jobId); setJob(current); setRecentJobs((await client.listJobs(workspaceId)).jobs);
@@ -181,7 +182,7 @@ export function TerraformExecutionPage() {
    {!connected ? <div className="two-col" style={{ alignItems: "end" }}>
     <div><label className="field-label" htmlFor="workspace-id">Local workspace ID</label><input id="workspace-id" className="field" value={workspaceInput} maxLength={64} onChange={event=>setWorkspaceInput(event.target.value)} placeholder="my-infrastructure"/><div className="card-sub" style={{marginTop:6}}>Separate IDs keep local Terraform directories independent.</div><label className="field-label" htmlFor="agent-token" style={{marginTop:12}}>Agent bearer token</label><input id="agent-token" className="field" type="password" autoComplete="off" value={tokenInput} onChange={e=>setTokenInput(e.target.value)} placeholder="Paste token printed by npm run agent"/><div className="card-sub" style={{ marginTop: 8 }}>The token stays in memory only; it is not saved to browser storage.</div></div>
     <button className="btn btn-primary" disabled={connecting} onClick={()=>connect(tokenInput)}>{connecting ? <LoaderCircle size={14}/> : <Wifi size={14}/>} Connect agent</button>
-   </div> : <div style={{display:"flex",gap:9,alignItems:"center",flexWrap:"wrap"}}><span className="tag">{AGENT_URL}</span><span className="card-sub">Workspace: {workspaceId}</span><button className="btn" onClick={()=>{setConnected(false);setToken("");setTokenInput("");setFiles([]);setJob(null);setPlan(null);setPlanSha("");setCompleted([]);setApproval(false);}}>Disconnect</button><button className="btn" onClick={save} disabled={busy}><Save size={13}/> Save configuration</button></div>}
+   </div> : <div style={{display:"flex",gap:9,alignItems:"center",flexWrap:"wrap"}}><span className="tag">{AGENT_URL}</span><span className="card-sub">Workspace: {workspaceId}</span><button className="btn" onClick={()=>{if(pollRef.current)clearTimeout(pollRef.current);pollRef.current=null;setBusy(false);setConnected(false);setToken("");setTokenInput("");setFiles([]);setRecentJobs([]);setJob(null);setPlan(null);setPlanSha("");setPlanMode("normal");setPolicyResult(null);setCompleted([]);setApproval(false);setDestroyApproval(false);setDestroyConfirmOpen(false);}}>Disconnect</button><button className="btn" onClick={save} disabled={busy}><Save size={13}/> Save configuration</button></div>}
    {!connected && <div className="card-sub" style={{ marginTop: 12, lineHeight: 1.7 }}>Start the agent in your repository terminal with <code>npm run agent</code>. For a hosted InfraSim domain, set <code>INFRASIM_AGENT_ORIGINS</code> on the local agent to include that exact site origin before connecting.</div>}
   </div>
   {error && <div className="card" role="alert" style={{ marginBottom: 14, borderColor: "#70423d", color: "#f0a99a", fontSize: 11 }}><AlertTriangle size={14} style={{ verticalAlign: "middle" }}/> {error}</div>}

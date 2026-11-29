@@ -182,6 +182,7 @@ const server = createServer(async (req, res) => {
     if (!fileOk(name)) return send(res, 400, { error: "Only named Terraform .tf files can be read" }, origin);
     const cwd = await getWorkspace(workspaceId);
     const target = join(cwd, name);
+    if (!workspaces.has(workspaceId)) return send(res, 404, { error: "Workspace has not been registered" }, origin);
     const entry = await lstat(target).catch(() => null);
     if (!entry) return send(res, 404, { error: "Terraform file not found" }, origin);
     if (entry.isSymbolicLink() || !entry.isFile()) return send(res, 409, { error: "Target is not a regular file" }, origin);
@@ -215,17 +216,10 @@ const server = createServer(async (req, res) => {
   if (req.method === "POST" && url.pathname === "/v1/jobs") {
    const body = await readBody(req);
    if (!idOk(body.workspaceId)) return send(res, 400, { error: "Invalid workspace id" }, origin);
-   const cwd = await getWorkspace(body.workspaceId);
    const action = body.action;
+   const cwd = await getWorkspace(body.workspaceId);
    if (!["init", "fmt", "validate", "plan", "show", "apply", "destroy-plan", "show-destroy", "apply-destroy"].includes(action)) return send(res, 400, { error: "Action not allowlisted" }, origin);
    if ([...jobs.values()].some(j => j.workspaceId === body.workspaceId && j.status === "running")) return send(res, 409, { error: "A job is already running for this workspace" }, origin);
- if (action === "cancel") return send(res, 400, { error: "Cancellation is not supported by this local agent version" }, origin);
-   if (action === "cancel") {
-    const jobId = body.jobId;
-    const target = typeof jobId === "string" ? jobs.get(jobId) : null;
-    if (!target || target.workspaceId !== body.workspaceId) return send(res, 404, { error: "Running job not found in this workspace" }, origin);
-    return send(res, 409, { error: "Job cancellation is not supported by this agent runtime" }, origin);
-   }
    if (!["init", "fmt"].includes(action) && !((await stat(join(cwd, "main.tf")).catch(() => null))?.isFile())) return send(res, 409, { error: "main.tf is required in this workspace" }, origin);
    const state = workspaceState.get(body.workspaceId);
    if (!["init", "fmt"].includes(action) && !state.init) return send(res, 409, { error: "Run init successfully for the current configuration first" }, origin);
