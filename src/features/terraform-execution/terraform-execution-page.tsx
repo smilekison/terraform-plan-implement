@@ -78,7 +78,7 @@ export function TerraformExecutionPage() {
    await api.saveFile(workspaceId, "main.tf", source);
    const list = await api.listFiles(workspaceId);
    setToken(candidate.trim()); setTokenInput(candidate.trim()); setFiles(list.files); appendAuditEvent({type:"workspace.created",actor:"local-user",workspaceId,summary:"Connected local Terraform workspace"}); appendAuditEvent({type:"configuration.saved",actor:"local-user",workspaceId,summary:"Saved initial main.tf configuration"});
-   setCompleted([]); setPlan(null); setPlanSha(""); setPlanMode("normal"); setPolicyResult(null); setJob(null); setApproval(false); setDestroyApproval(false); setDestroyConfirmOpen(false);
+   setCompleted([]); setPlan(null); setPlanSha(""); setPlanMode("normal"); setPolicyResult(null); setJob(null); setApproval(false); setDestroyApproval(false); setDestroyConfirmOpen(false); setDestroyConfirmOpen(false);
    setConnected(true); setMessage("Connected to the local Terraform agent. Workspace is ready.");
   } catch (reason) { setError(reason instanceof Error ? reason.message : "Connection failed"); setConnected(false); }
   finally { setConnecting(false); }
@@ -91,7 +91,7 @@ export function TerraformExecutionPage() {
   setBusy(true); setError(""); setMessage("");
   try {
    const response = await client.saveFile(workspaceId, "main.tf", source);
-   setFiles(response.files); appendAuditEvent({type:"configuration.saved",actor:"local-user",workspaceId,summary:"Saved main.tf configuration"}); setPlan(null); setPlanSha(""); setPlanMode("normal"); setPolicyResult(null); setApproval(false); setDestroyApproval(false); setCompleted([]);
+   setFiles(response.files); appendAuditEvent({type:"configuration.saved",actor:"local-user",workspaceId,summary:"Saved main.tf configuration"}); setPlan(null); setPlanSha(""); setPlanMode("normal"); setPolicyResult(null); setApproval(false); setDestroyApproval(false); setDestroyConfirmOpen(false); setCompleted([]);
    setMessage("main.tf saved. Run init again to reconcile providers, then validate and create a fresh plan.");
   } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not save Terraform configuration"); }
   finally { setBusy(false); }
@@ -114,7 +114,7 @@ export function TerraformExecutionPage() {
       return Array.from(new Set([...previous.filter(step => order.indexOf(step) < order.indexOf(action)), action]));
      });
      setMessage(`${action} completed successfully.`);
-     const auditTypes: Partial<Record<ActionId, "terraform.init"|"terraform.validate"|"terraform.plan"|"terraform.plan_reviewed"|"terraform.apply">> = {init:"terraform.init",validate:"terraform.validate",plan:"terraform.plan",show:"terraform.plan_reviewed","show-destroy":"terraform.plan_reviewed",apply:"terraform.apply"};
+     const auditTypes: Partial<Record<ActionId, "terraform.init"|"terraform.validate"|"terraform.plan"|"terraform.plan_reviewed"|"terraform.apply"|"terraform.destroy">> = {init:"terraform.init",validate:"terraform.validate",plan:"terraform.plan",show:"terraform.plan_reviewed","show-destroy":"terraform.plan_reviewed",apply:"terraform.apply","apply-destroy":"terraform.destroy"};
      const auditType = auditTypes[action];
      if (auditType) appendAuditEvent({type:auditType,actor:"local-user",workspaceId,summary:`Terraform ${action} completed`,metadata:current.planSha256?{planSha256:current.planSha256}:undefined});
      if ((action === "plan" || action === "destroy-plan") && current.planSha256) {

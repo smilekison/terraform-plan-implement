@@ -1,6 +1,6 @@
 export interface StateManifest{schemaVersion:1;createdAt:string;filename:string;bytes:number;sha256:string;source:"user-supplied-backup";}
 function validateInput(filename:string,bytes:Uint8Array):void{
- if(!/^[-A-Za-z0-9_. ]+\\.tfstate(\\.backup)?$/.test(filename))throw new Error("Only Terraform state backup filenames are accepted.");
+ if(!/^[-A-Za-z0-9_. ]+\.tfstate(\.backup)?$/.test(filename))throw new Error("Only Terraform state backup filenames are accepted.");
  if(bytes.byteLength===0||bytes.byteLength>50*1024*1024)throw new Error("State backup must be between 1 byte and 50 MB.");
 }
 async function sha256(bytes:Uint8Array):Promise<string>{
