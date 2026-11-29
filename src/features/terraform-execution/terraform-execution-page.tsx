@@ -94,7 +94,7 @@ export function TerraformExecutionPage() {
    setConnected(true); setMessage("Connected to the local Terraform agent. Workspace is ready.");
   } catch (reason) { setError(reason instanceof Error ? reason.message : "Connection failed"); setConnected(false); }
   finally { setConnecting(false); }
- }, [source]);
+ }, [source, workspaceInput]);
 
  useEffect(() => () => { if (pollRef.current) clearTimeout(pollRef.current); }, []);
 
@@ -107,7 +107,7 @@ export function TerraformExecutionPage() {
    setMessage("main.tf saved. Run init again to reconcile providers, then validate and create a fresh plan.");
   } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not save Terraform configuration"); }
   finally { setBusy(false); }
- }, [client, source]);
+ }, [client, source, workspaceId]);
 
  const runAction = useCallback(async (action: ActionId, sha?: string, approved?: boolean, destroyApproved?: boolean) => {
   if (!client) return;
@@ -150,7 +150,7 @@ export function TerraformExecutionPage() {
    };
    await poll();
   } catch (reason) { setBusy(false); setError(reason instanceof Error ? reason.message : "Could not start Terraform job"); }
- }, [client, planMode, policies]);
+ }, [client, planMode, policies, workspaceId]);
 
  const resources = Array.isArray(plan?.resource_changes) ? plan.resource_changes as Array<{address?:string;type?:string;change?:{actions?:string[]}}> : [];
  const counts = resources.reduce((acc, item) => {
