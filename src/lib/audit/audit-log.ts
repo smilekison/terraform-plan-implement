@@ -11,7 +11,7 @@ export function appendAuditEvent(event:Omit<AuditEvent,"id"|"occurredAt">,storag
  try{target.setItem(AUDIT_STORAGE_KEY,JSON.stringify([created,...current].slice(0,MAX_EVENTS)));}catch{/* local history is best-effort when storage is full */}
  return created;
 }
-export function readAuditEvents(storage?:Pick<Storage,"getItem">):AuditEvent[]{
+export function readAuditEvents(storage?:StoragePort):AuditEvent[]{
  const target=getStorage(storage);if(!target)return[];
  try{const raw=target.getItem(AUDIT_STORAGE_KEY);if(!raw)return[];const parsed:unknown=JSON.parse(raw);return Array.isArray(parsed)?parsed as AuditEvent[]:[];}catch{return[];}
 }
