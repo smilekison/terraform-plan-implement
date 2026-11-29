@@ -21,7 +21,7 @@ export function createAgentClient(token: string) {
   createWorkspace: (workspaceId: string) => request<{ workspaceId: string; ready: boolean; files: AgentFile[] }>("/v1/workspaces", { method: "POST", body: JSON.stringify({ workspaceId }) }),
   saveFile: (workspaceId: string, name: string, content: string) => request<{ saved: boolean; file: AgentFile; files: AgentFile[] }>(`/v1/workspaces/${encodeURIComponent(workspaceId)}/files`, { method: "POST", body: JSON.stringify({ name, content }) }),
   listFiles: (workspaceId: string) => request<{ files: AgentFile[] }>(`/v1/workspaces/${encodeURIComponent(workspaceId)}/files`),
-  startJob: (workspaceId: string, action: string, planSha256?: string, approved?: boolean) => request<{ jobId: string; status: string; action: string }>("/v1/jobs", { method: "POST", body: JSON.stringify({ workspaceId, action, ...(planSha256 ? { planSha256 } : {}), ...(approved ? { approved: true } : {}) }) }),
+  startJob: (workspaceId: string, action: string, planSha256?: string, approved?: boolean, destroyApproved?: boolean) => request<{ jobId: string; status: string; action: string }>("/v1/jobs", { method: "POST", body: JSON.stringify({ workspaceId, action, ...(planSha256 ? { planSha256 } : {}), ...(approved ? { approved: true } : {}), ...(destroyApproved ? { destroyApproved: true } : {}) }) }),
   getJob: (jobId: string) => request<AgentJob>(`/v1/jobs/${encodeURIComponent(jobId)}`)
  };
 }

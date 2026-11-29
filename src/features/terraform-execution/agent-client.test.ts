@@ -17,3 +17,11 @@ describe("Terraform local agent client", () => {
   vi.restoreAllMocks();
  });
 });
+
+it("sends destroy-specific approval separately", async () => {
+ const fetchMock=vi.spyOn(globalThis,"fetch").mockResolvedValueOnce(new Response(JSON.stringify({jobId:"123",status:"running",action:"apply-destroy"}),{status:202}));
+ await createAgentClient("token").startJob("workspace","apply-destroy","a".repeat(64),true,true);
+ const payload=JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
+ expect(payload.destroyApproved).toBe(true);
+ vi.restoreAllMocks();
+});

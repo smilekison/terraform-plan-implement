@@ -40,7 +40,7 @@ Never use a wildcard origin, bind to `0.0.0.0`, publish port 4318, or proxy this
 6. Inspect the saved binary plan through `terraform show -json`. Review the resource addresses, action counts, cloud account, and region.
 7. Tick the review acknowledgement, then use the separate final **Apply reviewed plan** confirmation only when you intend to mutate real infrastructure.
 
-The plan is saved as `.infrasim/approved.tfplan`. InfraSim displays its SHA-256 and sends that exact hash with show/apply requests. The agent re-hashes the saved plan before either operation and only accepts apply with `approved: true`. Configuration changes invalidate the displayed approval and require a new plan.
+Normal plans are saved as `.infrasim/approved.tfplan`; destroy plans use `.infrasim/destroy.tfplan` and a distinct destroy approval flag. InfraSim displays its SHA-256 and sends that exact hash with show/apply requests. The agent re-hashes the saved plan before either operation and only accepts apply with `approved: true`. Configuration changes invalidate the displayed approval and require a new plan.
 
 ## Agent API
 
@@ -50,7 +50,7 @@ All routes except `GET /health` require `Authorization: Bearer <token>`.
 - `GET /v1/workspaces` — list in-memory registered workspaces
 - `GET /v1/workspaces/:id/files` — list supported Terraform files
 - `POST /v1/workspaces/:id/files` — write a UTF-8 `.tf` file (simple filename only, 1 MB maximum)
-- `POST /v1/jobs` — start an allowlisted `init|validate|plan|show|apply` command
+- `POST /v1/jobs` — start an allowlisted `fmt|init|validate|plan|show|apply|destroy-plan|apply-destroy` command
 - `GET /v1/jobs/:jobId` — retrieve status and capped output
 
 The agent uses `spawn` with `shell: false`, has a 15-minute job timeout, caps output at 1 MB, permits only one running job per workspace, and exposes no arbitrary command or path input. File writes invalidate the saved plan hash.

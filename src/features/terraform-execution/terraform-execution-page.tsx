@@ -31,14 +31,17 @@ resource "aws_s3_bucket" "example" {
 }
 `;
 const ACTIONS = [
+ { id: "fmt", label: "terraform fmt -check", detail: "Check HCL formatting" },
  { id: "init", label: "terraform init", detail: "Download and lock provider dependencies" },
  { id: "validate", label: "terraform validate", detail: "Check syntax and provider schema" },
  { id: "plan", label: "terraform plan", detail: "Calculate proposed infrastructure changes" },
  { id: "show", label: "terraform show -json", detail: "Inspect the exact saved plan artifact" },
- { id: "apply", label: "terraform apply", detail: "Apply only the reviewed saved plan" }
+ { id: "apply", label: "terraform apply", detail: "Apply only the reviewed saved plan" },
+ { id: "destroy-plan", label: "terraform plan -destroy", detail: "Generate a separately reviewed destruction plan" },
+ { id: "apply-destroy", label: "terraform apply (destroy plan)", detail: "Apply only the explicitly approved destroy plan" }
 ];
 const workspaceId = "infrasim-default";
-type ActionId = "init" | "validate" | "plan" | "show" | "apply";
+type ActionId = "fmt" | "init" | "validate" | "plan" | "show" | "apply" | "destroy-plan" | "apply-destroy";
 
 export function TerraformExecutionPage() {
  const [token, setToken] = useState("");
@@ -55,6 +58,7 @@ export function TerraformExecutionPage() {
  const [policyResult, setPolicyResult] = useState<PlanPolicyResult | null>(null);
  const [busy, setBusy] = useState(false);
  const [approval, setApproval] = useState(false);
+ const [destroyApproval, setDestroyApproval] = useState(false);
  const [activeAction, setActiveAction] = useState<ActionId>("init");
  const [completed, setCompleted] = useState<ActionId[]>([]);
  const pollRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -89,12 +93,12 @@ export function TerraformExecutionPage() {
   finally { setBusy(false); }
  }, [client, source]);
 
- const runAction = useCallback(async (action: ActionId, sha?: string, approved?: boolean) => {
+ const runAction = useCallback(async (action: ActionId, sha?: string, approved?: boolean, destroyApproved?: boolean) => {
   if (!client) return;
   if (pollRef.current) clearTimeout(pollRef.current);
   setBusy(true); setError(""); setMessage(""); setActiveAction(action);
   try {
-   const started = await client.startJob(workspaceId, action, sha, approved);
+   const started = await client.startJob(workspaceId, action, sha, approved, destroyApproved);
    const poll = async () => {
     try {
      const current = await client.getJob(started.jobId); setJob(current);
@@ -102,11 +106,11 @@ export function TerraformExecutionPage() {
      setBusy(false);
      if (current.status === "failed") { setError(`${action} failed (exit ${current.exitCode ?? "unknown"}). Review the command output below.`); setCompleted(previous => previous.filter(step => step !== action)); return; }
      setCompleted(previous => {
-      const order: ActionId[] = ["init","validate","plan","show","apply"];
+      const order: ActionId[] = ["fmt","init","validate","plan","show","apply","destroy-plan","apply-destroy"];
       return Array.from(new Set([...previous.filter(step => order.indexOf(step) < order.indexOf(action)), action]));
      });
      setMessage(`${action} completed successfully.`);
-     if (action === "plan" && current.planSha256) { setPlanSha(current.planSha256); setPlan(null); setPolicyResult(null); setApproval(false); }
+     if ((action === "plan" || action === "destroy-plan") && current.planSha256) { setPlanSha(current.planSha256); setPlan(null); setPolicyResult(null); setApproval(false); }
      if (action === "show") {
       try {
        const parsed = JSON.parse(current.output) as Record<string, unknown>;
@@ -116,7 +120,7 @@ export function TerraformExecutionPage() {
        setApproval(false);
       } catch { setError("Terraform show returned output that could not be parsed as JSON."); setPlan(null); }
      }
-     if (action === "apply") { setPlan(null); setPlanSha(""); setPolicyResult(null); setApproval(false); }
+     if (action === "apply" || action === "apply-destroy") { setPlan(null); setPlanSha(""); setPolicyResult(null); setApproval(false); setDestroyApproval(false); }
     } catch (reason) { setBusy(false); setError(reason instanceof Error ? reason.message : "Could not read job status"); }
    };
    await poll();
@@ -135,7 +139,7 @@ export function TerraformExecutionPage() {
  const canValidate = completed.includes("init");
  const canPlan = completed.includes("validate");
  const canShow = !!planSha && completed.includes("plan");
- const canApply = !!plan && !!planSha && completed.includes("show") && !!policyResult?.allowed;
+ const canApply = !!plan && !!planSha && (completed.includes("show") || completed.includes("destroy-plan")) && !!policyResult?.allowed;
 
  return <div className="page">
   <PageHeader eyebrow="Engineering / Terraform" title="Terraform execution" description="Run real Terraform commands through a localhost agent, inspect the saved plan, then approve an explicit apply." action={<span className="tag">Local execution · Preview</span>} />
