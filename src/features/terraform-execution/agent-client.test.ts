@@ -50,3 +50,37 @@ it("retains an HTTP 409 status for cancellation race reconciliation", () => {
  expect(error.status).toBe(409);
  expect(error.name).toBe("AgentError");
 });
+
+import { buildSupportDiagnostics } from "./support-diagnostics";
+
+describe("privacy-filtered support diagnostics", () => {
+ it("exports only allowlisted metadata and strips command output", () => {
+  const diagnostics = buildSupportDiagnostics({
+   exportedAt: "2026-11-29T12:00:00.000Z",
+   agentUrl: "http://127.0.0.1:4318",
+   connected: true,
+   workspaceId: "local-workspace",
+   agentCapabilities: { init: true, plan: true },
+   workspaceRevision: 8,
+   files: [{ name: "main.tf", size: 128 }],
+   recentJobs: [{
+    id: "job-123",
+    action: "plan",
+    status: "succeeded",
+    startedAt: "2026-11-29T11:00:00.000Z",
+    exitCode: 0,
+    outputPreview: "DO_NOT_EXPORT_COMMAND_OUTPUT",
+    planSha256: "a".repeat(64),
+   }],
+   activeOperation: null,
+  });
+  const serialised = JSON.stringify(diagnostics);
+  expect(diagnostics.execution.recentJobs[0].hasOutputPreview).toBe(true);
+  expect(diagnostics.execution.recentJobs[0].planSha256).toBe("a".repeat(64));
+  expect(serialised).not.toContain("DO_NOT_EXPORT_COMMAND_OUTPUT");
+  expect(serialised).not.toContain("secret-token");
+  expect(serialised).not.toContain("provider-secret");
+  expect(diagnostics.privacy.excluded).toContain("Terraform source file contents");
+  expect(diagnostics.privacy.excluded).toContain("Terraform state contents");
+ });
+});
