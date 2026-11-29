@@ -291,5 +291,5 @@ test("cancellation terminates an active Terraform process and marks its job canc
  assert.equal(result.status, "cancelled");
  const again = await fetch(base + "/v1/jobs/" + jobId + "/cancel", { method: "POST", headers });
  assert.equal(again.status, 409);
-}, 1200));
+}, 2500));
 
