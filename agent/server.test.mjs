@@ -10,7 +10,7 @@ async function withAgent(run, delayMs = 0) {
  const root = await mkdtemp(join(tmpdir(), "infrasim-agent-"));
  const port = 44000 + Math.floor(Math.random() * 1000);
  const mockTerraform = join(root, "mock-terraform");
- await writeFile(mockTerraform, '#!/usr/bin/env node\nimport fs from "node:fs";\nconst args=process.argv.slice(2);\nif(args[0]==="init" && Number(process.env.MOCK_TERRAFORM_DELAY_MS)>0) await new Promise(r=>setTimeout(r,Number(process.env.MOCK_TERRAFORM_DELAY_MS)));\nif(args[0]==="plan"){const out=args.find(arg=>arg.startsWith("-out="));if(out){fs.mkdirSync(".infrasim",{recursive:true});fs.writeFileSync(out.slice(5),"mock-binary-plan");}process.exit(2);}\nif(args[0]==="show"){process.stdout.write(JSON.stringify({format_version:"1.2",resource_changes:[]}));process.exit(0);}\nprocess.exit(0);\n', { mode: 0o700 });
+ await writeFile(mockTerraform, '#!/usr/bin/env node\nimport fs from "node:fs";\nconst args=process.argv.slice(2);\nif(args[0]==="init" && process.env.INFRASIM_AGENT_WORKSPACE_ROOT && process.cwd().endsWith("cancel-running") && Number(process.env.MOCK_TERRAFORM_DELAY_MS)>0) await new Promise(r=>setTimeout(r,Number(process.env.MOCK_TERRAFORM_DELAY_MS)));\nif(args[0]==="plan"){const out=args.find(arg=>arg.startsWith("-out="));if(out){fs.mkdirSync(".infrasim",{recursive:true});fs.writeFileSync(out.slice(5),"mock-binary-plan");}process.exit(2);}\nif(args[0]==="show"){process.stdout.write(JSON.stringify({format_version:"1.2",resource_changes:[]}));process.exit(0);}\nprocess.exit(0);\n', { mode: 0o700 });
  await chmod(mockTerraform, 0o700);
  const child = spawn(process.execPath, ["agent/server.mjs"], { env: { ...process.env, TERRAFORM_BINARY: mockTerraform, INFRASIM_AGENT_PORT: String(port), INFRASIM_AGENT_TOKEN: "test-token", INFRASIM_AGENT_WORKSPACE_ROOT: root, MOCK_TERRAFORM_DELAY_MS: String(delayMs) }, stdio: ["ignore", "pipe", "pipe"] });
  const exited = once(child, "exit");
@@ -20,7 +20,7 @@ async function withAgent(run, delayMs = 0) {
  try {
   const start = Date.now(); let response;
   while (Date.now() - start < 5000) { try { response = await fetch(base + "/health"); if (response.ok) break; } catch {} if (child.exitCode !== null) break; await new Promise(r => setTimeout(r, 50)); }
-  assert.ok(response?.ok, "Agent failed to start: " + (stderr || "no health response"));
+  assert.ok(response?.ok, `Agent failed to start (exit ${child.exitCode ?? "running"}): ${stderr || "no health response"}`);
   return await run({ base, root, headers: { authorization: "Bearer test-token", "content-type": "application/json" } });
  } finally {
   if (child.exitCode === null && child.signalCode === null) child.kill("SIGTERM");
@@ -291,5 +291,5 @@ test("cancellation terminates an active Terraform process and marks its job canc
  assert.equal(result.status, "cancelled");
  const again = await fetch(base + "/v1/jobs/" + jobId + "/cancel", { method: "POST", headers });
  assert.equal(again.status, 409);
-}, 2500));
+}, 1200));
 
