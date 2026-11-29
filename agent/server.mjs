@@ -262,7 +262,7 @@ const server = createServer(async (req, res) => {
    if (fileContentMatch && req.method === "GET") {
     const workspaceId = fileContentMatch[1];
     const name = decodeURIComponent(fileContentMatch[2]);
-    if (!fileOk(name)) return send(res, 400, { error: "Only named Terraform .tf files can be read" }, origin);
+    if (!fileOk(name)) return send(res, 400, { error: "Only named Terraform .tf or .tfvars files can be read" }, origin);
     const cwd = workspaces.get(workspaceId);
     if (!cwd) return send(res, 404, { error: "Workspace has not been registered" }, origin);
     const target = join(cwd, name);
@@ -283,7 +283,7 @@ const server = createServer(async (req, res) => {
   if (fileMatch && req.method === "POST") {
    const body = await readBody(req, 1024 * 1024 + 2048);
    return await withWorkspaceSaveLock(fileMatch[1], async () => {
-   if (!fileOk(body.name) || typeof body.content !== "string") return send(res, 400, { error: "Only named UTF-8 .tf files are accepted" }, origin);
+   if (!fileOk(body.name) || typeof body.content !== "string") return send(res, 400, { error: "Only named UTF-8 .tf or .tfvars files are accepted" }, origin);
    if (Buffer.byteLength(body.content, "utf8") > 1024 * 1024) return send(res, 413, { error: "Terraform file exceeds 1 MB" }, origin);
    if (body.content.includes("\u0000")) return send(res, 400, { error: "Binary content is not allowed" }, origin);
    if ([...jobs.values()].some(job => job.workspaceId === fileMatch[1] && job.status === "running")) return send(res, 409, { error: "Workspace files cannot be changed while a Terraform job is running" }, origin);

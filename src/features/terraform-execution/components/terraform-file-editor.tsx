@@ -114,19 +114,19 @@ export function TerraformFileEditor({
           <input
             className="field"
             aria-label="New Terraform filename"
-            placeholder="e.g. variables.tf"
+            placeholder="e.g. variables.tf or terraform.tfvars"
             value={newFileName}
             maxLength={100}
             onChange={event => onNewFileNameChange(event.target.value)}
             disabled={!connected || busy}
           />
           <button className="btn" onClick={onAddFile} disabled={!connected || busy || !newFileName.trim()}>
-            Add .tf file
+            Add Terraform file
           </button>
         </div>
       </div>
       <p className="card-sub" style={{ marginTop: 9 }}>
-        Only plain .tf files are accepted. Keep secrets and variable values out of source control; provider credentials remain in the local agent environment.
+        Plain .tf and .tfvars files are stored locally by the agent with owner-only file permissions. Keep secrets out of source control and do not share this workspace with untrusted browser origins.
       </p>
     </section>
   );

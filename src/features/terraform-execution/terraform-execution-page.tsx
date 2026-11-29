@@ -186,8 +186,8 @@ export function TerraformExecutionPage() {
  const addFile = useCallback(async () => {
   if (!client) return;
   const name = newFileName.trim();
-  if (!/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,95}\\.tf$/.test(name) || name.includes("..")) {
-   setError("Use a simple Terraform filename ending in .tf, for example variables.tf or network.tf.");
+  if (!/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,95}\\.(?:tf|tfvars)$/.test(name) || name.includes("..")) {
+   setError("Use a simple Terraform filename ending in .tf or .tfvars, for example network.tf or terraform.tfvars.");
    return;
   }
   if (files.some(file => file.name === name)) { setError("That Terraform file already exists."); return; }

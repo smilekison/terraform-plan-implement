@@ -458,3 +458,22 @@ test("Terraform CLI version endpoint fails safely when the binary is unavailable
   await rm(root, { recursive: true, force: true });
  }
 });
+
+
+test("workspace supports local Terraform variable files without exposing them in directory listings", async () => withAgent(async ({ base, headers, root }) => {
+ await fetch(base + "/v1/workspaces", { method: "POST", headers, body: JSON.stringify({ workspaceId: "variables-workspace" }) });
+ const saved = await fetch(base + "/v1/workspaces/variables-workspace/files", { method: "POST", headers, body: JSON.stringify({ name: "terraform.tfvars", content: 'aws_region = "eu-west-1"\ndb_password = "local-only-secret"\n', expectedRevision: 0 }) });
+ assert.equal(saved.status, 200);
+ const listing = await fetch(base + "/v1/workspaces/variables-workspace/files", { headers });
+ const listed = await listing.json();
+ assert.equal(listed.files.some(file => file.name === "terraform.tfvars"), true);
+ assert.equal(JSON.stringify(listed).includes("local-only-secret"), false);
+ const read = await fetch(base + "/v1/workspaces/variables-workspace/files/terraform.tfvars", { headers });
+ assert.match((await read.json()).content, /local-only-secret/);
+ const variableFile = await readFile(join(root, "variables-workspace", "terraform.tfvars"), "utf8");
+ assert.match(variableFile, /db_password/);
+ const rejected = await fetch(base + "/v1/workspaces/variables-workspace/files", { method: "POST", headers, body: JSON.stringify({ name: "terraform.tfstate", content: "{}" }) });
+ assert.equal(rejected.status, 400);
+ const hidden = await fetch(base + "/v1/workspaces/variables-workspace/files", { method: "POST", headers, body: JSON.stringify({ name: ".secrets.tfvars", content: "secret = true" }) });
+ assert.equal(hidden.status, 400);
+}));
