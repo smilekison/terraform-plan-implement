@@ -40,6 +40,8 @@ export function TerraformExecutionPage() {
  const [tokenInput, setTokenInput] = useState("");
  const [connected, setConnected] = useState(false);
  const [agentCapabilities, setAgentCapabilities] = useState<import("./agent-client").AgentCapabilities | null>(null);
+ const [terraformVersion, setTerraformVersion] = useState<string | null>(null);
+ const [checkingTerraform, setCheckingTerraform] = useState(false);
  const [connecting, setConnecting] = useState(false);
  const [message, setMessage] = useState("");
  const [error, setError] = useState("");
@@ -69,6 +71,30 @@ export function TerraformExecutionPage() {
  const pollRef = useRef<ReturnType<typeof setTimeout> | null>(null);
  const client = useMemo(() => token ? createAgentClient(token) : null, [token]);
 
+ const checkTerraform = useCallback(async () => {
+  if (!token) {
+   setError("Connect to the local agent before checking the Terraform CLI.");
+   return;
+  }
+  setCheckingTerraform(true);
+  setError("");
+  try {
+   const result = await createAgentClient(token).terraformVersion();
+   if (!result.installed || !result.version) {
+    setTerraformVersion(null);
+    setError(result.detail);
+   } else {
+    setTerraformVersion(result.version);
+    setMessage("Terraform " + result.version + " is available to the local agent.");
+   }
+  } catch (reason) {
+   setTerraformVersion(null);
+   setError(reason instanceof Error ? reason.message : "Could not check the Terraform CLI.");
+  } finally {
+   setCheckingTerraform(false);
+  }
+ }, [token]);
+
  const connect = useCallback(async (candidate: string) => {
   if (!candidate.trim()) { setError("Enter the bearer token printed when the local agent starts."); return; }
   const selectedWorkspace = workspaceInput.trim();
@@ -85,7 +111,7 @@ export function TerraformExecutionPage() {
    const list = await api.listFiles(selectedWorkspace);
    setWorkspaceRevision(list.revision);
    const jobHistory = await api.listJobs(selectedWorkspace);
-   setAgentCapabilities(health.capabilities ?? null); setWorkspaceId(selectedWorkspace); setToken(candidate.trim()); setTokenInput(candidate.trim()); setFiles(list.files); setRecentJobs(jobHistory.jobs); appendAuditEvent({type:"workspace.created",actor:"local-user",workspaceId:selectedWorkspace,summary:"Connected local Terraform workspace"});
+   setAgentCapabilities(health.capabilities ?? null); setTerraformVersion(null); setWorkspaceId(selectedWorkspace); setToken(candidate.trim()); setTokenInput(candidate.trim()); setFiles(list.files); setRecentJobs(jobHistory.jobs); appendAuditEvent({type:"workspace.created",actor:"local-user",workspaceId:selectedWorkspace,summary:"Connected local Terraform workspace"});
    if (!existingMain) appendAuditEvent({type:"configuration.saved",actor:"local-user",workspaceId:selectedWorkspace,summary:"Saved initial main.tf configuration"});
    setCompleted([]); setPlan(null); setPlanSha(""); setPlanMode("normal"); setPolicyResult(null); setJob(null); setApproval(false); setDestroyApproval(false); setDestroyConfirmOpen(false);
    setConnected(true); setMessage("Connected to the local Terraform agent. Workspace is ready.");
@@ -305,6 +331,10 @@ export function TerraformExecutionPage() {
   <div className="card" style={{ marginBottom: 15, borderColor: connected ? "#285b4c" : "#354052" }}>
    <div className="section-row"><div style={{ display: "flex", alignItems: "center", gap: 9 }}><span style={{ color: connected ? "#80e0c1" : "#8290a5" }}>{connected ? <Wifi size={18}/> : <WifiOff size={18}/>}</span><div><div className="card-title">Local execution agent</div><div className="card-sub">{connected ? "Agent authenticated · workspace in sync" : "Connect this browser to the agent running on your computer"}</div></div></div><span className="tag">{connected ? "Connected" : "Not connected"}</span></div>
    {connected && agentCapabilities && <div className="card-sub" style={{marginTop:10}}>Agent v3 capabilities: {Object.entries(agentCapabilities).filter(([,enabled])=>enabled).map(([key])=>key).join(" · ")}</div>}
+   {connected && <div style={{display:"flex",alignItems:"center",gap:9,marginTop:10,flexWrap:"wrap"}}>
+    <button className="btn" onClick={()=>void checkTerraform()} disabled={checkingTerraform||busy}><Terminal size={12}/>{checkingTerraform?"Checking Terraform…":"Check Terraform installation"}</button>
+    <span className={terraformVersion?"status":"tag"}>{terraformVersion?"Terraform "+terraformVersion:"Terraform CLI not checked"}</span>
+   </div>}
    {connected && agentCapabilities && <div className="card-sub" style={{marginTop:5}}>Unavailable in this agent: {Object.entries(agentCapabilities).filter(([,enabled])=>!enabled).map(([key])=>key).join(" · ") || "None"}</div> }
    {!connected ? <div className="two-col" style={{ alignItems: "end" }}>
     <div><label className="field-label" htmlFor="workspace-id">Local workspace ID</label><input id="workspace-id" className="field" value={workspaceInput} maxLength={64} onChange={event=>setWorkspaceInput(event.target.value)} placeholder="my-infrastructure"/><div className="card-sub" style={{marginTop:6}}>Separate IDs keep local Terraform directories independent.</div><label className="field-label" htmlFor="agent-token" style={{marginTop:12}}>Agent bearer token</label><input id="agent-token" className="field" type="password" autoComplete="off" value={tokenInput} onChange={e=>setTokenInput(e.target.value)} placeholder="Paste token printed by npm run agent"/><div className="card-sub" style={{ marginTop: 8 }}>The token stays in memory only; it is not saved to browser storage.</div></div>
