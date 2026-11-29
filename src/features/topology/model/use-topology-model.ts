@@ -5,10 +5,8 @@ import {initialProjects} from "@/features/projects/project-data";
 import {WORKSPACE_KEYS,isProjectList} from "@/lib/workspace";
 import type {Project} from "@/features/projects/types";
 import type {Topology} from "@core/domain";
-import {TopologySchema} from "@core/schemas/topology.schema";
 import {createStarterTopology,migrateLegacyTopology,PROJECT_TOPOLOGIES_KEY,readProjectTopology,writeProjectTopology} from "./topology-repository";
 export const TOPOLOGY_STORAGE_KEY="infrasim-topology-model-v1";
-const isTopology=(value:unknown):value is Topology=>TopologySchema.safeParse(value).success;
 export function useActiveProjectId(){
  const [projects]=usePersistentState<Project[]>(WORKSPACE_KEYS.projects,initialProjects,isProjectList);
  const [activeProject]=usePersistentState<string>(WORKSPACE_KEYS.activeProject,"");
