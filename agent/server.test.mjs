@@ -320,7 +320,7 @@ test("cancellation terminates an active Terraform process and marks its job canc
 
 test("job history is reconstructed from persistent local audit after an agent restart", async () => {
  const root = await mkdtemp(join(tmpdir(), "infrasim-agent-restart-"));
- const port = await reservePort();
+ const port = await allocatePort();
  const mockTerraform = join(root, "mock-terraform");
  await writeFile(mockTerraform, '#!/usr/bin/env node\\nprocess.exit(0);\\n', { mode: 0o700 });
  await chmod(mockTerraform, 0o700);
