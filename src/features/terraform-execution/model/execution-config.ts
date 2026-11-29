@@ -2,15 +2,28 @@ export const STARTER_CONFIGURATION = `terraform {
   required_version = ">= 1.5.0"
 }
 
-# Start with a provider-neutral configuration.
-# Add a required_providers block and provider configuration only after
-# choosing the cloud account and region you intend to use.
-# No resources are created by this starter configuration.
+# InfraSim's first-run example uses Terraform's built-in terraform_data resource.
+# It changes local Terraform state only; it does not create cloud infrastructure.
+# After testing init, validate, plan, inspect and apply, replace it with a reviewed
+# provider configuration and resources for your chosen cloud account.
+
+resource "terraform_data" "first_run" {
+  input = {
+    workspace   = "infrasim"
+    environment = "local-sandbox"
+    purpose     = "Verify the Terraform workflow without provisioning cloud resources"
+  }
+}
+
+output "infrasim_first_run" {
+  description = "Local-only value proving Terraform apply completed."
+  value       = terraform_data.first_run.output
+}
 `;
 
 export const EXECUTION_ACTIONS = [
   { id: "fmt", label: "terraform fmt -check", detail: "Check HCL formatting" },
-  { id: "init", label: "terraform init", detail: "Download and lock provider dependencies" },
+  { id: "init", label: "terraform init", detail: "Prepare the local Terraform workspace" },
   { id: "validate", label: "terraform validate", detail: "Check syntax and provider schema" },
   { id: "plan", label: "terraform plan", detail: "Calculate proposed infrastructure changes" },
   { id: "show", label: "terraform show -json", detail: "Inspect the exact saved plan artifact" },
