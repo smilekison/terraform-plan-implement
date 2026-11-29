@@ -99,7 +99,7 @@ describe("Terraform CLI preflight client", () => {
   vi.spyOn(globalThis,"fetch").mockResolvedValueOnce(new Response(JSON.stringify({
    installed:false,version:null,detail:"Terraform CLI could not be started."
   }),{status:503}));
-  await expect(createAgentClient("test-token").terraformVersion()).rejects.toBeInstanceOf(AgentError);
+  await expect(createAgentClient("test-token").terraformVersion()).rejects.toMatchObject({ name: "AgentError", message: "Terraform CLI could not be started." });
   vi.restoreAllMocks();
  });
 });
