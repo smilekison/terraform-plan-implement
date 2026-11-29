@@ -13,38 +13,37 @@ import type {ResourceNodeData} from "../resource-node";
 import {buildPreset,type TopologyPreset} from "../topology-presets";
 import {ArchitectureChecks,ResourcePalette,TopologyCanvas,TopologyInspector,TopologyPresetGallery} from "./index";
 
-const toNodes=(topology:Topology):Node<ResourceNodeData>[]=>topology.resources.map(resource=>({id:resource.id,type:"resource",position:{x:resource.x,y:resource.y},data:{label:resource.name,kind:resource.kind,status:resource.status,region:resource.region,cidr:resource.cidr}}));
-const toEdges=(topology:Topology):Edge[]=>topology.links.map(link=>({id:link.id,source:link.source,target:link.target,label:link.protocol,animated:true}));
-const resourceLabels:Record<ResourceKind,string>={internet:"Internet",vpc:"VPC",subnet:"Subnet",gateway:"Gateway","load-balancer":"Load balancer",compute:"Compute",database:"Database",cache:"Cache",firewall:"Firewall"};
+const labels:Record<ResourceKind,string>={internet:"Internet",vpc:"VPC",subnet:"Subnet",gateway:"Gateway","load-balancer":"Load balancer",compute:"Compute",database:"Database",cache:"Cache",firewall:"Firewall"};
+const toNodes=(model:Topology):Node<ResourceNodeData>[]=>model.resources.map(resource=>({id:resource.id,type:"resource",position:{x:resource.x,y:resource.y},data:{label:resource.name,kind:resource.kind,status:resource.status,region:resource.region,cidr:resource.cidr}}));
+const toEdges=(model:Topology):Edge[]=>model.links.map(link=>({id:link.id,source:link.source,target:link.target,label:link.protocol,animated:true}));
 
 export function TopologyEditorWorkspace(){
- const activeProjectId=useActiveProjectId();
+ const projectId=useActiveProjectId();
  const projects=useWorkspaceSelection(state=>state.projects);
- const activeProject=projects.find(project=>project.id===activeProjectId);
- const [topology,setTopology,hydrated]=useTopologyModel(activeProjectId);
+ const activeProject=projects.find(project=>project.id===projectId);
+ const [topology,setTopology,hydrated]=useTopologyModel(projectId);
  const topologyRef=useRef(topology);topologyRef.current=topology;
  const [nodes,setNodes,onNodesChange]=useNodesState<Node<ResourceNodeData>>([]);
  const [edges,setEdges,onEdgesChange]=useEdgesState<Edge>([]);
  const [selected,setSelected]=useState<string|null>(null);
  const [notice,setNotice]=useState("");
  const [activePreset,setActivePreset]=useState<string|null>(null);
- const [editorProjectId,setEditorProjectId]=useState("");
+ const [loadedProjectId,setLoadedProjectId]=useState("");
  const importInput=useRef<HTMLInputElement>(null);
 
  useEffect(()=>{
   if(!hydrated)return;
   setNodes(toNodes(topologyRef.current));setEdges(toEdges(topologyRef.current));
-  setSelected(null);setEditorProjectId(activeProjectId);
- },[activeProjectId,hydrated,topology.id,setNodes,setEdges]);
+  setSelected(null);setLoadedProjectId(projectId);
+ },[projectId,hydrated,topology.id,setNodes,setEdges]);
 
  const model=useMemo<Topology>(()=>({...topology,
   resources:nodes.map(node=>{
    const previous=topology.resources.find(resource=>resource.id===node.id);
    return {...(previous??{}),id:node.id,name:node.data.label,kind:node.data.kind,region:node.data.region,status:node.data.status as ResourceStatus,cidr:node.data.cidr,x:node.position.x,y:node.position.y} as InfrastructureResource;
   }),
-  links:edges.map(edge=>({id:edge.id,source:edge.source,target:edge.target,protocol:typeof edge.label==="string"?edge.label:"TCP"})),
+  links:edges.map(edge=>({id:edge.id,source:edge.source,target:edge.target,protocol:typeof edge.label==="string"?edge.label:"TCP"}))
  }),[topology,nodes,edges]);
-
  const issues=useMemo(()=>validateTopology(model),[model]);
  const errors=issues.filter(issue=>issue.severity==="error");
  const warnings=issues.filter(issue=>issue.severity==="warning");
@@ -52,41 +51,39 @@ export function TopologyEditorWorkspace(){
  const selectedNode=nodes.find(node=>node.id===selected);
 
  useEffect(()=>{
-  if(!hydrated||editorProjectId!==activeProjectId)return;
+  if(!hydrated||loadedProjectId!==projectId)return;
   setTopology(current=>({...current,
    resources:nodes.map(node=>{
     const previous=current.resources.find(resource=>resource.id===node.id);
     return {...(previous??{}),id:node.id,name:node.data.label,kind:node.data.kind,region:node.data.region,status:node.data.status as ResourceStatus,cidr:node.data.cidr,x:node.position.x,y:node.position.y} as InfrastructureResource;
    }),
    links:edges.map(edge=>({id:edge.id,source:edge.source,target:edge.target,protocol:typeof edge.label==="string"?edge.label:"TCP"})),
-   updatedAt:new Date().toISOString(),
+   updatedAt:new Date().toISOString()
   }));
- },[nodes,edges,hydrated,editorProjectId,activeProjectId,setTopology]);
+ },[nodes,edges,hydrated,loadedProjectId,projectId,setTopology]);
 
  const addResource=useCallback((kind:ResourceKind)=>{
   const id=`${kind}-${crypto.randomUUID()}`;
-  setNodes(current=>[...current,{id,type:"resource",position:{x:160+(current.length%4)*85,y:100+(current.length%3)*105},data:{label:`${resourceLabels[kind]} ${current.length+1}`,kind,status:"healthy",region:"eu-west-1"}}]);
-  setNotice(`${resourceLabels[kind]} added to the canvas.`);
+  setNodes(current=>[...current,{id,type:"resource",position:{x:160+(current.length%4)*85,y:100+(current.length%3)*105},data:{label:`${labels[kind]} ${current.length+1}`,kind,status:"healthy",region:"eu-west-1"}}]);
+  setNotice(`${labels[kind]} added to the canvas.`);
  },[setNodes]);
 
- const applyPreset=useCallback((preset:TopologyPreset)=>{
+ const addPreset=useCallback((preset:TopologyPreset)=>{
   const offset=nodes.length?Math.max(...nodes.map(node=>node.position.x))+360:0;
-  const built=buildPreset(preset,activeProjectId,offset,0);
-  const presetTopology={...topology,...built};
-  setNodes(current=>[...current,...toNodes(presetTopology)]);
-  setEdges(current=>[...current,...toEdges(presetTopology)]);
-  setActivePreset(preset.id);
-  setNotice(`${preset.name} added. Existing resources were preserved.`);
- },[nodes,activeProjectId,topology,setNodes,setEdges]);
+  const built=buildPreset(preset,projectId,offset,0);
+  const combined={...topology,...built};
+  setNodes(current=>[...current,...toNodes(combined)]);
+  setEdges(current=>[...current,...toEdges(combined)]);
+  setActivePreset(preset.id);setNotice(`${preset.name} added. Your existing resources were preserved.`);
+ },[nodes,projectId,topology,setNodes,setEdges]);
 
- const onConnect=useCallback((connection:Connection)=>{
+ const connect=useCallback((connection:Connection)=>{
   setEdges(current=>addEdge({...connection,id:`link-${crypto.randomUUID()}`,label:"TCP",animated:true},current));
  },[setEdges]);
 
  const updateSelected=(patch:Partial<ResourceNodeData>)=>{
   setNodes(current=>current.map(node=>node.id===selected?{...node,data:{...node.data,...patch}}:node));
  };
-
  const deleteSelected=()=>{
   if(!selected)return;
   setNodes(current=>current.filter(node=>node.id!==selected));
@@ -94,41 +91,42 @@ export function TopologyEditorWorkspace(){
   setSelected(null);
  };
 
- const handleImport=async(file?:File)=>{
+ const importTopology=async(file?:File)=>{
   if(!file)return;
   try{
+   if(file.size>5*1024*1024)throw new Error("Topology file exceeds the 5 MB import limit.");
    const parsed:unknown=JSON.parse(await file.text());
    const checked=TopologySchema.safeParse(parsed);
-   if(!checked.success){setNotice("Import rejected: "+checked.error.issues.slice(0,2).map(issue=>issue.message).join("; "));return;}
+   if(!checked.success){setNotice("Import rejected: "+checked.error.issues.slice(0,3).map(issue=>issue.message).join("; "));return;}
+   const linkIds=new Set(checked.data.links.map(link=>link.id));
+   const resourceIds=new Set(checked.data.resources.map(resource=>resource.id));
+   const duplicateResources=resourceIds.size!==checked.data.resources.length;
+   const duplicateLinks=linkIds.size!==checked.data.links.length;
+   if(duplicateResources||duplicateLinks){setNotice("Import rejected: duplicate resource or connection identifiers were found.");return;}
    setTopology(checked.data);setNodes(toNodes(checked.data));setEdges(toEdges(checked.data));
    setNotice(`Imported ${checked.data.resources.length} resources and ${checked.data.links.length} connections.`);
-  }catch{setNotice("Import rejected: select a valid InfraSim topology JSON file.");}
+  }catch(error){setNotice(error instanceof Error?error.message:"Import rejected: choose a valid InfraSim topology JSON file.");}
   finally{if(importInput.current)importInput.current.value="";}
  };
 
  return <div className="page topology-editor-page">
-  <PageHeader eyebrow="Engineering / visual designer" title="Topology Editor" description={`Build and validate a visual cloud architecture for ${activeProject?.name??"your active project"}.`} action={
-   <div className="topology-header-actions">
-    <input ref={importInput} type="file" accept=".json,application/json" hidden onChange={event=>handleImport(event.target.files?.[0])}/>
-    <button className="btn" onClick={()=>importInput.current?.click()} disabled={!hydrated}><Upload size={14}/>Import</button>
-    <button className="btn" onClick={()=>downloadJson(model,"infrasim-topology.json")} disabled={!hydrated}><Download size={14}/>Export</button>
-    <button className="btn btn-primary" onClick={()=>setNotice(errors.length?`Validation found ${errors.length} errors and ${warnings.length} warnings. Review the red connections and checks.`:"Validation complete: no blocking architecture errors detected.")} disabled={!hydrated}><CheckCircle2 size={14}/>Validate</button>
-   </div>
-  }/>
-  <div className="topology-status-strip">
-   <div><span className="topology-live-dot"/><strong>{activeProject?.name??"Active project"}</strong><span>Local design workspace</span></div>
-   <div className="topology-status-counts"><span><b>{nodes.length}</b> resources</span><span><b>{edges.length}</b> connections</span><span className={errors.length?"topology-error-text":""}><b>{errors.length}</b> errors</span><span className={warnings.length?"topology-warning-text":""}><b>{warnings.length}</b> warnings</span></div>
-  </div>
+  <PageHeader eyebrow="Engineering / visual designer" title="Topology Editor" description={`Build and validate a visual cloud architecture for ${activeProject?.name??"your active project"}.`} action={<div className="topology-header-actions">
+   <input ref={importInput} type="file" accept=".json,application/json" hidden onChange={event=>importTopology(event.target.files?.[0])}/>
+   <button className="btn" onClick={()=>importInput.current?.click()} disabled={!hydrated}><Upload size={14}/>Import</button>
+   <button className="btn" onClick={()=>downloadJson(model,"infrasim-topology.json")} disabled={!hydrated}><Download size={14}/>Export</button>
+   <button className="btn btn-primary" onClick={()=>setNotice(errors.length?`Validation found ${errors.length} errors and ${warnings.length} warnings. Review the checks.`:"Validation complete: no blocking architecture errors detected.")} disabled={!hydrated}><CheckCircle2 size={14}/>Validate</button>
+  </div>}/>
+  <div className="topology-status-strip"><div><span className="topology-live-dot"/><strong>{activeProject?.name??"Active project"}</strong><span>Local design workspace</span></div><div className="topology-status-counts"><span><b>{nodes.length}</b> resources</span><span><b>{edges.length}</b> connections</span><span className={errors.length?"topology-error-text":""}><b>{errors.length}</b> errors</span><span className={warnings.length?"topology-warning-text":""}><b>{warnings.length}</b> warnings</span></div></div>
   {notice&&<div className="topology-notice" role="status">{notice}<button onClick={()=>setNotice("")} aria-label="Dismiss notice">×</button></div>}
   {!hydrated&&<div className="card" role="status">Loading project topology…</div>}
   <div className="topology-workspace">
-   <TopologyCanvas nodes={nodes} edges={edges} invalidLinkIds={invalidLinkIds} onNodesChange={onNodesChange} onEdgesChange={onEdgesChange} onConnect={onConnect} onSelect={setSelected} topologyName={topology.name}/>
+   <TopologyCanvas nodes={nodes} edges={edges} invalidLinkIds={invalidLinkIds} onNodesChange={onNodesChange} onEdgesChange={onEdgesChange} onConnect={connect} onSelect={setSelected} topologyName={topology.name}/>
    <aside className="topology-inspector">
     <ResourcePalette onAdd={addResource} disabled={!hydrated}/>
     <TopologyInspector node={selectedNode} onRename={value=>updateSelected({label:value})} onRegionChange={value=>updateSelected({region:value})} onStatusChange={value=>updateSelected({status:value})} onCidrChange={value=>updateSelected({cidr:value||undefined})} onDelete={deleteSelected}/>
     <ArchitectureChecks issues={issues}/>
    </aside>
   </div>
-  <TopologyPresetGallery activePreset={activePreset} onAdd={applyPreset} disabled={!hydrated}/>
+  <TopologyPresetGallery activePreset={activePreset} onAdd={addPreset} disabled={!hydrated}/>
  </div>;
 }
