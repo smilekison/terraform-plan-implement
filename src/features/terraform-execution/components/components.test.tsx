@@ -1,26 +1,11 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import type { AgentCapabilities } from "../agent-client";
 import { AgentConnectionPanel } from "./agent-connection-panel";
 import { TerraformExecutionPipeline } from "./terraform-execution-pipeline";
 import { TerraformFileEditor } from "./terraform-file-editor";
 import { TerraformJobHistory } from "./terraform-job-history";
 import { TerraformPlanReview } from "./terraform-plan-review";
-
-const capabilities: AgentCapabilities = {
-  workspaces: true,
-  terraformFmt: true,
-  init: true,
-  validate: true,
-  plan: true,
-  inspectPlan: true,
-  applyReviewedPlan: true,
-  destroyPlan: true,
-  applyDestroyWithSeparateApproval: true,
-  cancellation: true,
-  remoteExecution: false,
-};
 
 describe("Terraform execution components", () => {
   it("shows the local connection form without persisting or revealing the bearer token", () => {
