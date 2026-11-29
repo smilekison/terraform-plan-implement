@@ -150,7 +150,7 @@ export function TerraformExecutionPage() {
    };
    await poll();
   } catch (reason) { setBusy(false); setError(reason instanceof Error ? reason.message : "Could not start Terraform job"); }
- }, [client, planMode, policies, workspaceId]);
+ }, [client, policies, workspaceId]);
 
  const resources = Array.isArray(plan?.resource_changes) ? plan.resource_changes as Array<{address?:string;type?:string;change?:{actions?:string[]}}> : [];
  const counts = resources.reduce((acc, item) => {
