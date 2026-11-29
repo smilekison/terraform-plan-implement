@@ -34,7 +34,7 @@ export function TopologyEditorWorkspace(){
  useEffect(()=>{
   if(!hydrated)return;
   setNodes(toNodes(topologyRef.current));setEdges(toEdges(topologyRef.current));
-  setSelected(null);setLoadedProjectId(projectId);
+  setSelected(null);setSelectedEdgeId(null);setLoadedProjectId(projectId);
  },[projectId,hydrated,topology.id,setNodes,setEdges]);
 
  const model=useMemo<Topology>(()=>({...topology,
@@ -74,7 +74,7 @@ export function TopologyEditorWorkspace(){
   const combined={...topology,...built};
   setNodes(current=>[...current,...toNodes(combined)]);
   setEdges(current=>[...current,...toEdges(combined)]);
-  setActivePreset(preset.id);setNotice(`${preset.name} added. Your existing resources were preserved.`);
+  setFitVersion(version=>version+1);setActivePreset(preset.id);setNotice(`${preset.name} added. Your existing resources were preserved.`);
  },[nodes,projectId,topology,setNodes,setEdges]);
 
  const connect=useCallback((connection:Connection)=>{
@@ -123,7 +123,7 @@ export function TopologyEditorWorkspace(){
    <TopologyCanvas nodes={nodes} edges={edges} invalidLinkIds={invalidLinkIds} onNodesChange={onNodesChange} onEdgesChange={onEdgesChange} onConnect={connect} onSelectNode={id=>{setSelected(id);setSelectedEdgeId(null);}} onSelectEdge={setSelectedEdgeId} topologyName={topology.name} fitVersion={fitVersion}/>
    <aside className="topology-inspector">
     <ResourcePalette onAdd={addResource} disabled={!hydrated}/>
-    {selectedEdge?<ConnectionInspector edge={selectedEdge} onProtocolChange={value=>setEdges(current=>current.map(edge=>edge.id===selectedEdge.id?{...edge,label:value}:edge))} onPortChange={value=>setEdges(current=>current.map(edge=>edge.id===selectedEdge.id?{...edge,data:{...edge.data,port:value===""?undefined:Number(value)}}:edge))} onDelete={()=>{setEdges(current=>current.filter(edge=>edge.id!==selectedEdge.id));setSelectedEdgeId(null);}}/>:<TopologyInspector node={selectedNode} onRename={value=>updateSelected({label:value})} onRegionChange={value=>updateSelected({region:value})} onStatusChange={value=>updateSelected({status:value})} onCidrChange={value=>updateSelected({cidr:value||undefined})} onDelete={deleteSelected}/>
+    {selectedEdge?<ConnectionInspector edge={selectedEdge} onProtocolChange={value=>setEdges(current=>current.map(edge=>edge.id===selectedEdge.id?{...edge,label:value}:edge))} onPortChange={value=>{const port=value.trim()===""?undefined:Number(value);if(port===undefined||(Number.isInteger(port)&&port>=0&&port<=65535)){setEdges(current=>current.map(edge=>edge.id===selectedEdge.id?{...edge,data:{...edge.data,port}}:edge));}else{setNotice("Port must be a whole number between 0 and 65535.");}}} onDelete={()=>{setEdges(current=>current.filter(edge=>edge.id!==selectedEdge.id));setSelectedEdgeId(null);}}/>:<TopologyInspector node={selectedNode} onRename={value=>updateSelected({label:value})} onRegionChange={value=>updateSelected({region:value})} onStatusChange={value=>updateSelected({status:value})} onCidrChange={value=>updateSelected({cidr:value||undefined})} onDelete={deleteSelected}/>
     <ArchitectureChecks issues={issues}/>
    </aside>
   </div>
