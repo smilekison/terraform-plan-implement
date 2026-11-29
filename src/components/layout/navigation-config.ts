@@ -1,13 +1,14 @@
-import { Activity, Boxes, Calculator, ChartNoAxesCombined, Cloud, GitBranch, GitCompareArrows, LayoutDashboard, Network, RadioTower, Settings, ShieldCheck, Workflow } from "lucide-react";
+import { Activity, Boxes, Calculator, ChartNoAxesCombined, Cloud, GitBranch, GitCompareArrows, LayoutDashboard, Network, RadioTower, Settings, ShieldCheck, Workflow, Rocket, FileCode2 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 export type NavigationItem = { href: string; label: string; icon: LucideIcon };
 export type NavigationGroup = { label: string; items: NavigationItem[] };
 
-/** Single source of truth for the workspace's primary navigation. */
+/** Single source of truth for primary navigation destinations. */
 export const navigationGroups: NavigationGroup[] = [
   { label: "Workspace", items: [
     { href: "/", label: "Overview", icon: LayoutDashboard },
+    { href: "/onboarding", label: "Getting started", icon: Rocket },
     { href: "/projects", label: "Projects", icon: Boxes },
     { href: "/simulations", label: "Simulations", icon: Activity },
     { href: "/infrastructure", label: "Infrastructure", icon: Network },
@@ -23,6 +24,7 @@ export const navigationGroups: NavigationGroup[] = [
     { href: "/scenarios", label: "Models & Scenarios", icon: GitBranch },
     { href: "/environments", label: "Environments", icon: Cloud },
     { href: "/insights", label: "Insights & Reports", icon: ChartNoAxesCombined },
+    { href: "/imports/terraform", label: "Terraform plan review", icon: FileCode2 },
   ]},
   { label: "Platform", items: [
     { href: "/integrations", label: "Integrations", icon: RadioTower },
