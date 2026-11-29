@@ -315,3 +315,46 @@ test("cancellation terminates an active Terraform process and marks its job canc
  assert.equal(again.status, 409);
 }, 1200));
 
+
+test("job history is reconstructed from persistent local audit after an agent restart", async () => {
+ const root = await mkdtemp(join(tmpdir(), "infrasim-agent-restart-"));
+ const port = await reservePort();
+ const mockTerraform = join(root, "mock-terraform");
+ await writeFile(mockTerraform, '#!/usr/bin/env node\\nprocess.exit(0);\\n', { mode: 0o700 });
+ await chmod(mockTerraform, 0o700);
+ async function launch() {
+  const child = spawn(process.execPath, ["agent/server.mjs"], { env: { ...process.env, TERRAFORM_BINARY: mockTerraform, INFRASIM_AGENT_PORT: String(port), INFRASIM_AGENT_TOKEN: "restart-token", INFRASIM_AGENT_WORKSPACE_ROOT: root }, stdio: ["ignore","pipe","pipe"] });
+  const exited = once(child, "exit");
+  let stdout = "", stderr = "";
+  child.stdout.on("data", chunk => { stdout = (stdout+chunk.toString()).slice(-2000); });
+  child.stderr.on("data", chunk => { stderr = (stderr+chunk.toString()).slice(-2000); });
+  const base = "http://127.0.0.1:"+port;
+  const start=Date.now();let healthy=false;
+  while(Date.now()-start<5000){try{const response=await fetch(base+"/health");healthy=response.ok;if(healthy)break;}catch{} if(child.exitCode!==null)break;await new Promise(r=>setTimeout(r,30));}
+  assert.equal(healthy,true,stderr||stdout||"agent not healthy");
+  return {child,exited,base,stdout:()=>stdout,stderr:()=>stderr};
+ }
+ const headers={authorization:"Bearer restart-token","content-type":"application/json"};
+ let first;
+ try {
+  first=await launch();
+  await fetch(first.base+"/v1/workspaces",{method:"POST",headers,body:JSON.stringify({workspaceId:"persist-history"})});
+  const started=await fetch(first.base+"/v1/jobs",{method:"POST",headers,body:JSON.stringify({workspaceId:"persist-history",action:"init"})});
+  assert.equal(started.status,202);
+  const {jobId}=await started.json();
+  let current;
+  for(let i=0;i<80;i++){current=await(await fetch(first.base+"/v1/jobs/"+jobId,{headers})).json();if(current.status!=="running")break;await new Promise(r=>setTimeout(r,20));}
+  assert.equal(current.status,"succeeded");
+  first.child.kill("SIGTERM");await first.exited;
+  const second=await launch();
+  try {
+   await fetch(second.base+"/v1/workspaces",{method:"POST",headers,body:JSON.stringify({workspaceId:"persist-history"})});
+   const history=await(await fetch(second.base+"/v1/jobs?workspaceId=persist-history",{headers})).json();
+   assert.equal(history.jobs.some(item=>item.id===jobId&&item.status==="succeeded"),true);
+   assert.equal(Object.hasOwn(history.jobs.find(item=>item.id===jobId)||{},"output"),false);
+  } finally {second.child.kill("SIGTERM");await second.exited;}
+ } finally {
+  if(first && first.child.exitCode===null && first.child.signalCode===null){first.child.kill("SIGTERM");await first.exited;}
+  await rm(root,{recursive:true,force:true});
+ }
+});
