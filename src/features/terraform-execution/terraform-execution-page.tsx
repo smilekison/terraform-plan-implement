@@ -65,6 +65,7 @@ export function TerraformExecutionPage() {
  const [loadingFile, setLoadingFile] = useState(false);
  const [files, setFiles] = useState<AgentFile[]>([]);
  const [job, setJob] = useState<AgentJob | null>(null);
+ const [activeJobId, setActiveJobId] = useState<string | null>(null);
  const [recentJobs, setRecentJobs] = useState<Array<Omit<AgentJob, "output"> & {outputPreview:string}>>([]);
  const [plan, setPlan] = useState<Record<string, unknown> | null>(null);
  const [planSha, setPlanSha] = useState("");
@@ -190,12 +191,13 @@ export function TerraformExecutionPage() {
   setBusy(true); setError(""); setMessage(""); setActiveAction(action);
   try {
    const started = await client.startJob(workspaceId, action, sha, approved, destroyApproved);
+   setActiveJobId(started.jobId);
    setMessage(`${action} started. Waiting for the local Terraform process…`);
    const poll = async () => {
     try {
      const current = await client.getJob(started.jobId); setJob(current); setRecentJobs((await client.listJobs(workspaceId)).jobs);
      if (current.status === "running") { pollRef.current = setTimeout(poll, 1000); return; }
-     setBusy(false);
+     setBusy(false); setActiveJobId(null);
      if (current.status === "cancelled") { setMessage(`${action} was cancelled. Review the partial output before retrying.`); setCompleted(previous => previous.filter(step => step !== action)); return; }
      if (current.status === "failed") { setError(`${action} failed (exit ${current.exitCode ?? "unknown"}). Review the command output below and rerun after correcting the issue.`); setCompleted(previous => previous.filter(step => step !== action)); return; }
      setCompleted(previous => {
@@ -226,8 +228,31 @@ export function TerraformExecutionPage() {
     } catch (reason) { setBusy(false); setError(reason instanceof Error ? reason.message : "Could not read job status"); }
    };
    await poll();
-  } catch (reason) { setBusy(false); setError(reason instanceof Error ? reason.message : "Could not start Terraform job"); }
+  } catch (reason) { setBusy(false); setActiveJobId(null); setError(reason instanceof Error ? reason.message : "Could not start Terraform job"); }
  }, [client, policies, workspaceId]);
+
+
+ const cancelActiveJob = useCallback(async () => {
+  if (!client || !activeJobId || !busy) return;
+  setError(""); setMessage("Cancellation requested. Waiting for the local process to stop…");
+  try {
+   await client.cancelJob(activeJobId);
+   if (pollRef.current) clearTimeout(pollRef.current);
+   const poll = async () => {
+    try {
+     const current = await client.getJob(activeJobId); setJob(current);
+     setRecentJobs((await client.listJobs(workspaceId)).jobs);
+     if (current.status === "running") { pollRef.current = setTimeout(poll, 500); return; }
+     setBusy(false); setActiveJobId(null);
+     if (current.status === "cancelled") setMessage("Terraform job cancelled. Review the partial output before retrying.");
+     else setMessage("Job finished before cancellation completed.");
+    } catch (reason) { setBusy(false); setActiveJobId(null); setError(reason instanceof Error ? reason.message : "Could not confirm job cancellation"); }
+   };
+   await poll();
+  } catch (reason) {
+   setError(reason instanceof Error ? reason.message : "Could not cancel Terraform job");
+  }
+ }, [client, activeJobId, busy, workspaceId]);
 
  const resources = Array.isArray(plan?.resource_changes) ? plan.resource_changes as Array<{address?:string;type?:string;change?:{actions?:string[]}}> : [];
  const counts = resources.reduce((acc, item) => {
@@ -254,7 +279,7 @@ export function TerraformExecutionPage() {
    {!connected ? <div className="two-col" style={{ alignItems: "end" }}>
     <div><label className="field-label" htmlFor="workspace-id">Local workspace ID</label><input id="workspace-id" className="field" value={workspaceInput} maxLength={64} onChange={event=>setWorkspaceInput(event.target.value)} placeholder="my-infrastructure"/><div className="card-sub" style={{marginTop:6}}>Separate IDs keep local Terraform directories independent.</div><label className="field-label" htmlFor="agent-token" style={{marginTop:12}}>Agent bearer token</label><input id="agent-token" className="field" type="password" autoComplete="off" value={tokenInput} onChange={e=>setTokenInput(e.target.value)} placeholder="Paste token printed by npm run agent"/><div className="card-sub" style={{ marginTop: 8 }}>The token stays in memory only; it is not saved to browser storage.</div></div>
     <button className="btn btn-primary" disabled={connecting} onClick={()=>connect(tokenInput)}>{connecting ? <LoaderCircle size={14}/> : <Wifi size={14}/>} Connect agent</button>
-   </div> : <div style={{display:"flex",gap:9,alignItems:"center",flexWrap:"wrap"}}><span className="tag">{AGENT_URL}</span><span className="card-sub">Workspace: {workspaceId}</span><button className="btn" onClick={()=>{if(pollRef.current)clearTimeout(pollRef.current);pollRef.current=null;setBusy(false);setConnected(false);setToken("");setTokenInput("");setFiles([]);setRecentJobs([]);setJob(null);setPlan(null);setPlanSha("");setPlanMode("normal");setPolicyResult(null);setCompleted([]);setApproval(false);setDestroyApproval(false);setDestroyConfirmOpen(false);}}>Disconnect</button><button className="btn" onClick={save} disabled={busy}><Save size={13}/> Save configuration</button></div>}
+   </div> : <div style={{display:"flex",gap:9,alignItems:"center",flexWrap:"wrap"}}><span className="tag">{AGENT_URL}</span><span className="card-sub">Workspace: {workspaceId}</span><button className="btn" onClick={()=>{if(pollRef.current)clearTimeout(pollRef.current);pollRef.current=null;setBusy(false);setConnected(false);setToken("");setTokenInput("");setActiveJobId(null);setFiles([]);setRecentJobs([]);setJob(null);setPlan(null);setPlanSha("");setPlanMode("normal");setPolicyResult(null);setCompleted([]);setApproval(false);setDestroyApproval(false);setDestroyConfirmOpen(false);}}>Disconnect</button><button className="btn" onClick={save} disabled={busy}><Save size={13}/> Save configuration</button></div>}
    {!connected && <div className="card-sub" style={{ marginTop: 12, lineHeight: 1.7 }}>Start the agent in your repository terminal with <code>npm run agent</code>. For a hosted InfraSim domain, set <code>INFRASIM_AGENT_ORIGINS</code> on the local agent to include that exact site origin before connecting.</div>}
   </div>
   {error && <div className="card" role="alert" style={{ marginBottom: 14, borderColor: "#70423d", color: "#f0a99a", fontSize: 11 }}><AlertTriangle size={14} style={{ verticalAlign: "middle" }}/> {error}</div>}
@@ -295,7 +320,7 @@ export function TerraformExecutionPage() {
      <div className="card-sub" style={{ marginTop: 12, lineHeight: 1.6 }}>Editing configuration marks the editor as unsaved. Saving uses the last server revision; if another browser or process has changed the workspace, the save is rejected so changes are not silently overwritten. Every successful save invalidates the current plan and resets prerequisites. Apply always uses the exact saved plan artifact, not a fresh implicit plan.</div>
     </section>
     <section className="card">
-     <div className="section-row"><div><div className="card-title">Command output</div><div className="card-sub">Job output · refreshed once per second while running</div></div><Terminal size={16} color="#80e0c1"/></div>
+     <div className="section-row"><div><div className="card-title">Command output</div><div className="card-sub">Job output · refreshed once per second while running</div></div><div style={{display:"flex",gap:8,alignItems:"center"}}>{busy&&activeJobId&&<button className="btn" onClick={()=>void cancelActiveJob()}><AlertTriangle size={12}/> Cancel job</button>}<Terminal size={16} color="#80e0c1"/></div></div>
      <div className="card-sub" style={{marginTop:9}}>Recent jobs in this workspace</div>
      {recentJobs.length ? <div className="mini-list">{recentJobs.slice(0,8).map(item=><div className="mini-row" key={item.id}><div style={{minWidth:0}}><div className="mini-main">{item.action} · <span className="mini-meta">{new Date(item.startedAt).toLocaleString()}</span></div><div className="mini-meta">Exit {item.exitCode ?? "running"} · {item.id.slice(0,12)}</div></div><span className={item.status==="failed"?"status warn":item.status==="succeeded"?"status":"tag"}>{item.status}</span></div>)}</div> : <div className="empty" style={{marginTop:8}}>No previous jobs in this workspace.</div>}
      <pre aria-live="polite" style={{ background:"#080d14",border:"1px solid #253446",borderRadius:9,padding:13,minHeight:170,maxHeight:350,overflow:"auto",whiteSpace:"pre-wrap",wordBreak:"break-word",fontSize:10,lineHeight:1.6,color:"#b8c8da" }}>{job?.output || "No Terraform command has been run yet."}</pre>
