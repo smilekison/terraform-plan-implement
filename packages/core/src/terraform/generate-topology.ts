@@ -8,6 +8,8 @@ const quote=(value:string)=>JSON.stringify(value);
 const block=(kind:string,name:string,body:string)=>"resource \""+kind+"\" \""+name+"\" {\n"+body.split("\n").map(line=>"  "+line).join("\n")+"\n}\n";
 const variable=(name:string,type:string,description:string,required=true,defaultValue?:string)=>"variable \""+name+"\" {\n  type = "+type+"\n  description = "+quote(description)+"\n"+(required?"":"  default = "+(defaultValue??"null")+"\n")+(name.includes("password")?"  sensitive = true\n":"")+"}\n";
 const byKind=(topology:Topology,resource:InfrastructureResource,kind:string)=>topology.links.filter(link=>link.source===resource.id||link.target===resource.id).map(link=>topology.resources.find(item=>item.id===(link.source===resource.id?link.target:link.source))).filter((item):item is InfrastructureResource=>!!item&&item.kind===kind);
+const connectedSubnet=(topology:Topology,resource:InfrastructureResource)=>byKind(topology,resource,"subnet")[0]??byKind(topology,resource,"firewall").flatMap(firewall=>byKind(topology,firewall,"subnet"))[0];
+const connectedVpc=(topology:Topology,resource:InfrastructureResource)=>byKind(topology,resource,"vpc")[0]??byKind(topology,resource,"subnet").map(subnet=>byKind(topology,subnet,"vpc")[0]).find(Boolean)??byKind(topology,resource,"firewall").map(firewall=>byKind(topology,firewall,"vpc")[0]??byKind(topology,firewall,"subnet").map(subnet=>byKind(topology,subnet,"vpc")[0]).find(Boolean)).find(Boolean);
 const tagBlock=(resource:InfrastructureResource)=>"tags = {\n    Name = "+quote(resource.name)+"\n    ManagedBy = \"InfraSim\"\n    TopologyId = "+quote(resource.id)+"\n  }";
 export function generateAwsTerraform(topology:Topology):GeneratedTerraformBundle{
  const issues=validateTopology(topology);
@@ -39,20 +41,31 @@ export function generateAwsTerraform(topology:Topology):GeneratedTerraformBundle
    resources.push(block("aws_subnet",name,"vpc_id = "+vpcId+"\ncidr_block = "+cidr+"\navailability_zone = "+az+"\n"+tagBlock(resource)));
   }
   if(resource.kind==="gateway"){
-   const parent=byKind(topology,resource,"vpc")[0];
+   const parent=connectedVpc(topology,resource);
    const vpcId=parent&&ids.has(parent.id)?"aws_vpc."+ids.get(parent.id)+".id":addVar("gateway_vpc_id_"+name,"string","VPC ID to attach "+resource.name);
+   const gatewayType=(resource.metadata?.gateway_type??resource.name).toLowerCase();
+   if(gatewayType.includes("nat")){
+    const subnet=connectedSubnet(topology,resource);
+    const subnetId=subnet&&ids.has(subnet.id)?"aws_subnet."+ids.get(subnet.id)+".id":addVar("nat_subnet_id_"+name,"string","Public subnet ID for NAT gateway "+resource.name);
+    resources.push(block("aws_eip",name+"_eip","domain = \"vpc\"\n"+tagBlock(resource)));
+    resources.push(block("aws_nat_gateway",name,"allocation_id = aws_eip."+name+"_eip.id\nsubnet_id = "+subnetId+"\n"+tagBlock(resource)));
+    outputs.push("output \""+name+"_nat_gateway_id\" {\n  value = aws_nat_gateway."+name+".id\n}");
+    warnings.push(resource.name+": NAT gateway requires a public subnet, EIP allocation and route-table associations. Review data-transfer charges.");
+   }else{
+    resources.push(block("aws_internet_gateway",name,"vpc_id = "+vpcId+"\n"+tagBlock(resource)));
+    outputs.push("output \""+name+"_internet_gateway_id\" {\n  value = aws_internet_gateway."+name+".id\n}");
+   }
    if(!parent)warnings.push(resource.name+": no connected VPC found; generated gateway requires an existing VPC ID.");
-   resources.push(block("aws_internet_gateway",name,"vpc_id = "+vpcId+"\n"+tagBlock(resource)));
   }
   if(resource.kind==="firewall"){
-   const parent=byKind(topology,resource,"vpc")[0];
+   const parent=connectedVpc(topology,resource);
    const vpcId=parent&&ids.has(parent.id)?"aws_vpc."+ids.get(parent.id)+".id":addVar("firewall_vpc_id_"+name,"string","VPC ID for security group "+resource.name);
    if(!parent)warnings.push(resource.name+": no connected VPC found; supply the VPC ID. Security group rules are intentionally empty by default.");
    resources.push(block("aws_security_group",name,"name = "+quote(name)+"\ndescription = "+quote("InfraSim generated security boundary for "+resource.name)+"\nvpc_id = "+vpcId+"\n"+tagBlock(resource)));
    outputs.push("output \""+name+"_security_group_id\" {\n  value = aws_security_group."+name+".id\n}");
   }
   if(resource.kind==="compute"){
-   const subnet=byKind(topology,resource,"subnet")[0];
+   const subnet=connectedSubnet(topology,resource);
    const firewall=byKind(topology,resource,"firewall")[0];
    const ami=addVar("ami_id_"+name,"string","Reviewed AMI ID for "+resource.name);
    const instanceType=addVar("instance_type_"+name,"string","EC2 instance type for "+resource.name,false,quote("t3.micro"));
@@ -68,7 +81,7 @@ export function generateAwsTerraform(topology:Topology):GeneratedTerraformBundle
    const securityGroups=addVar("load_balancer_security_group_ids_"+name,"list(string)","Security group IDs for the application load balancer");
    resources.push(block("aws_lb",name,"name = "+quote(name.replace(/_/g,"-").slice(0,32))\ninternal = false\nload_balancer_type = \"application\"\nsubnets = "+subnetIds+"\nsecurity_groups = "+securityGroups+"\n"+tagBlock(resource)));
    const targetName=name+"_tg";
-   const vpc=byKind(topology,resource,"vpc")[0];
+   const vpc=connectedVpc(topology,resource);
    const vpcId=vpc&&ids.has(vpc.id)?"aws_vpc."+ids.get(vpc.id)+".id":addVar("load_balancer_vpc_id_"+name,"string","VPC ID for target group "+resource.name);
    resources.push(block("aws_lb_target_group",targetName,"name = "+quote(targetName.replace(/_/g,"-").slice(0,32))\nport = 80\nprotocol = \"HTTP\"\nvpc_id = "+vpcId+"\nhealth_check {\n  path = \"/\"\n  matcher = \"200-399\"\n}\n"+tagBlock(resource)));
    resources.push(block("aws_lb_listener",name+"_http","load_balancer_arn = aws_lb."+name+".arn\nport = 80\nprotocol = \"HTTP\"\ndefault_action {\n  type = \"forward\"\n  target_group_arn = aws_lb_target_group."+targetName+".arn\n}"));
@@ -77,7 +90,7 @@ export function generateAwsTerraform(topology:Topology):GeneratedTerraformBundle
   }
   if(resource.kind==="database"){
    const dbUser=addVar("db_username_"+name,"string","Database master username for "+resource.name);
-   const dbPassword=addVar("db_password_"+name,"string","Database master password for "+resource.name);
+   const dbPassword=addVar("db_password_"+name,"string","Database master password for "+resource.name);\n   const finalSnapshot=addVar("final_snapshot_identifier_"+name,"string","Unique final snapshot identifier used when destroying "+resource.name);
    const subnetGroup=addVar("db_subnet_group_name_"+name,"string","Existing DB subnet group name for "+resource.name);
    const securityGroups=addVar("db_security_group_ids_"+name,"list(string)","Reviewed DB security group IDs for "+resource.name,false,"[]");
    resources.push(block("aws_db_instance",name,"identifier = "+quote(name)+"\nengine = \"postgres\"\ninstance_class = \"db.t3.micro\"\nallocated_storage = 20\nstorage_encrypted = true\nusername = "+dbUser+"\npassword = "+dbPassword+"\ndb_subnet_group_name = "+subnetGroup+"\nvpc_security_group_ids = "+securityGroups+"\npublicly_accessible = false\nskip_final_snapshot = false\nfinal_snapshot_identifier = "+quote(name+"-final-snapshot")+"\ndeletion_protection = true\n"+tagBlock(resource)));
