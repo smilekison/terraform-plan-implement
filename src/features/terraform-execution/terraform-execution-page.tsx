@@ -196,6 +196,7 @@ export function TerraformExecutionPage() {
      const current = await client.getJob(started.jobId); setJob(current); setRecentJobs((await client.listJobs(workspaceId)).jobs);
      if (current.status === "running") { pollRef.current = setTimeout(poll, 1000); return; }
      setBusy(false);
+     if (current.status === "cancelled") { setMessage(`${action} was cancelled. Review the partial output before retrying.`); setCompleted(previous => previous.filter(step => step !== action)); return; }
      if (current.status === "failed") { setError(`${action} failed (exit ${current.exitCode ?? "unknown"}). Review the command output below and rerun after correcting the issue.`); setCompleted(previous => previous.filter(step => step !== action)); return; }
      setCompleted(previous => {
       const order: ActionId[] = ["fmt","init","validate","plan","show","apply","destroy-plan","show-destroy","apply-destroy"];
@@ -299,6 +300,8 @@ export function TerraformExecutionPage() {
      {recentJobs.length ? <div className="mini-list">{recentJobs.slice(0,8).map(item=><div className="mini-row" key={item.id}><div style={{minWidth:0}}><div className="mini-main">{item.action} · <span className="mini-meta">{new Date(item.startedAt).toLocaleString()}</span></div><div className="mini-meta">Exit {item.exitCode ?? "running"} · {item.id.slice(0,12)}</div></div><span className={item.status==="failed"?"status warn":item.status==="succeeded"?"status":"tag"}>{item.status}</span></div>)}</div> : <div className="empty" style={{marginTop:8}}>No previous jobs in this workspace.</div>}
      <pre aria-live="polite" style={{ background:"#080d14",border:"1px solid #253446",borderRadius:9,padding:13,minHeight:170,maxHeight:350,overflow:"auto",whiteSpace:"pre-wrap",wordBreak:"break-word",fontSize:10,lineHeight:1.6,color:"#b8c8da" }}>{job?.output || "No Terraform command has been run yet."}</pre>
      {job && <div className="card-sub" style={{ marginTop: 8 }}>Job {job.id} · {job.status} · exit {job.exitCode ?? "running"}</div>}
+     {busy && job?.status==="running" && <button className="btn" onClick={async()=>{try{await client?.cancelJob(job.id);setMessage("Cancellation requested. Waiting for Terraform to stop…");}catch(reason){setError(reason instanceof Error?reason.message:"Could not cancel job");}}}>Cancel running job</button>}
+
     </section>
     {plan && <section className="card">
      <div className="section-row"><div><div className="card-title">{planMode==="destroy"?"Reviewed destroy plan":"Reviewed execution plan"}</div><div className="card-sub">Resource actions parsed from the saved Terraform plan JSON{planMode === "destroy" ? " · explicit destroy plan" : ""}</div></div><ShieldCheck color="#80e0c1"/></div>

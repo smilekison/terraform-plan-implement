@@ -10,6 +10,7 @@ const port = Number(process.env.INFRASIM_AGENT_PORT || 4318);
 const root = resolve(process.env.INFRASIM_AGENT_WORKSPACE_ROOT || join(homedir(), ".infrasim", "workspaces"));
 const token = process.env.INFRASIM_AGENT_TOKEN || randomBytes(32).toString("base64url");
 const jobs = new Map();
+const jobProcesses = new Map();
 const workspaces = new Map();
 const plans = new Map();
 const workspaceState = new Map();
@@ -84,6 +85,7 @@ async function listFiles(id) {
  const names = (await readdir(cwd, { withFileTypes: true })).filter(e => e.isFile() && fileOk(e.name)).map(e => e.name).sort();
  return Promise.all(names.map(async name => ({ name, size: (await stat(join(cwd, name))).size })));
 }
+function appendJobNotice(job, message) { job.output = (job.output + "\n" + message).slice(0, 1048576); }
 function startJob(workspaceId, action) {
  const cwd = workspaces.get(workspaceId);
  const id = randomBytes(12).toString("hex");
@@ -119,21 +121,25 @@ function startJob(workspaceId, action) {
    .replace(/(AWS_SECRET_ACCESS_KEY|AWS_SESSION_TOKEN)(\s*[=:]\s*)[^\s]+/gi, "$1$2[REDACTED]")
    .slice(0, 1048576);
  };
+ jobProcesses.set(id, child);
  child.stdout.on("data", append);
  child.stderr.on("data", append);
  const timer = setTimeout(() => child.kill("SIGTERM"), 900000);
  child.on("error", error => {
   clearTimeout(timer);
+  jobProcesses.delete(id);
   job.status = "failed";
   append("\nTerraform launch error: " + error.message);
   job.finishedAt = new Date().toISOString();
  });
  child.on("close", async (code, signal) => {
   clearTimeout(timer);
+  jobProcesses.delete(id);
   job.exitCode = code;
   job.finishedAt = new Date().toISOString();
   job.status = code === 0 || (["plan", "destroy-plan"].includes(action) && code === 2) ? "succeeded" : "failed";
   if (signal) append("\nTerminated: " + signal);
+  if (job.cancelRequested) { job.status = "cancelled"; append("\nJob cancelled by operator."); }
   const current = workspaceState.get(workspaceId);
   if (job.status === "succeeded" && current && current.revision === revision) {
    if (action === "init") { current.init = true; current.validate = false; }
@@ -157,8 +163,8 @@ function startJob(workspaceId, action) {
    job.status = "failed";
    append("\nWorkspace configuration changed while the job was running; result was not approved.");
   }
-  const finalType = job.status === "succeeded" ? "terraform.job_succeeded" : "terraform.job_failed";
-  void recordEvent(finalType, workspaceId, `Terraform ${action} ${job.status}`, { jobId: id, action, mode: job.mode, exitCode: job.exitCode ?? -1, ...(signal ? { signal } : {}), ...(job.planSha256 ? { planSha256: job.planSha256 } : {}) }).catch(() => {});
+  const finalType = job.status === "cancelled" ? "terraform.job_cancelled" : job.status === "succeeded" ? "terraform.job_succeeded" : "terraform.job_failed";
+  void recordEvent(finalType, workspaceId, `Terraform ${action} ${job.status}`, { jobId: id, action, mode: job.mode, exitCode: job.exitCode ?? -1, ...(signal ? { signal } : {}, ...(job.cancelRequested ? { cancelled: true } : {})), ...(job.planSha256 ? { planSha256: job.planSha256 } : {}) }).catch(() => {});
  });
  return job;
 }
@@ -170,7 +176,7 @@ const server = createServer(async (req, res) => {
   res.writeHead(204, { "access-control-allow-origin": origin || "null", "access-control-allow-methods": "GET,POST,OPTIONS", "access-control-allow-headers": "Authorization,Content-Type", vary: "Origin" });
   return res.end();
  }
- if (req.url === "/health" && req.method === "GET") return send(res, 200, { status: "ok", service: "infrasim-local-agent", version: 3, capabilities: { workspaces: true, terraformFmt: true, init: true, validate: true, plan: true, inspectPlan: true, applyReviewedPlan: true, destroyPlan: true, applyDestroyWithSeparateApproval: true, cancellation: false, remoteExecution: false } });
+ if (req.url === "/health" && req.method === "GET") return send(res, 200, { status: "ok", service: "infrasim-local-agent", version: 3, capabilities: { workspaces: true, terraformFmt: true, init: true, validate: true, plan: true, inspectPlan: true, applyReviewedPlan: true, destroyPlan: true, applyDestroyWithSeparateApproval: true, cancellation: true, remoteExecution: false } });
  if (!equal(req.headers.authorization?.replace(/^Bearer\s+/i, ""), token)) return send(res, 401, { error: "Unauthorized" }, origin);
  try {
   const url = new URL(req.url || "/", "http://127.0.0.1");
@@ -260,6 +266,18 @@ const server = createServer(async (req, res) => {
    }
    const job = startJob(body.workspaceId, action);
    return send(res, 202, { jobId: job.id, status: job.status, action }, origin);
+  }
+  const cancelMatch = url.pathname.match(/^\/v1\/jobs\/([a-f0-9]{24})\/cancel$/);
+  if (req.method === "POST" && cancelMatch) {
+   const job = jobs.get(cancelMatch[1]);
+   if (!job) return send(res, 404, { error: "Job not found" }, origin);
+   if (job.status !== "running") return send(res, 409, { error: "Only a running job can be cancelled" }, origin);
+   const child = jobProcesses.get(job.id);
+   if (!child || child.killed) return send(res, 409, { error: "Job process is no longer available" }, origin);
+   job.cancelRequested = true;
+   appendJobNotice(job, "Cancellation requested by the local operator.");
+   child.kill("SIGTERM");
+   return send(res, 202, { jobId: job.id, status: "cancelling" }, origin);
   }
   if (req.method === "GET" && url.pathname === "/v1/jobs") {
    const workspaceId = url.searchParams.get("workspaceId") || "";

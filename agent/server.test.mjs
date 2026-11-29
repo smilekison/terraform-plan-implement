@@ -262,3 +262,22 @@ test("concurrent writes using one workspace revision serialize and reject the st
  const final = await (await fetch(base + "/v1/workspaces/concurrent-save/files/main.tf", { headers })).json();
  assert.match(final.content, /winner_[ab]/);
 }));
+
+
+test("cancellation terminates an active Terraform process and marks its job cancelled", async () => withAgent(async ({ base, headers }) => {
+ await fetch(base + "/v1/workspaces", { method: "POST", headers, body: JSON.stringify({ workspaceId: "cancel-running" }) });
+ const started = await fetch(base + "/v1/jobs", { method: "POST", headers, body: JSON.stringify({ workspaceId: "cancel-running", action: "init" }) });
+ assert.equal(started.status, 202);
+ const { jobId } = await started.json();
+ const cancel = await fetch(base + "/v1/jobs/" + jobId + "/cancel", { method: "POST", headers });
+ assert.equal(cancel.status, 202);
+ let result;
+ for (let attempt = 0; attempt < 80; attempt++) {
+  result = await (await fetch(base + "/v1/jobs/" + jobId, { headers })).json();
+  if (result.status !== "running") break;
+  await new Promise(resolve => setTimeout(resolve, 25));
+ }
+ assert.equal(result.status, "cancelled");
+ const again = await fetch(base + "/v1/jobs/" + jobId + "/cancel", { method: "POST", headers });
+ assert.equal(again.status, 409);
+}, 500));

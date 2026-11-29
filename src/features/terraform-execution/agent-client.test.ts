@@ -25,3 +25,14 @@ it("sends destroy-specific approval separately", async () => {
  expect(payload.destroyApproved).toBe(true);
  vi.restoreAllMocks();
 });
+
+
+describe("Terraform job cancellation",()=>{
+ it("sends an authenticated cancellation request for a running job",async()=>{
+  const fetchMock=vi.spyOn(globalThis,"fetch").mockResolvedValueOnce(new Response(JSON.stringify({jobId:"a".repeat(24),status:"cancelling"}),{status:202}));
+  await createAgentClient("test-token").cancelJob("a".repeat(24));
+  expect(fetchMock.mock.calls[0][0]).toBe(AGENT_URL+"/v1/jobs/"+"a".repeat(24)+"/cancel");
+  expect(fetchMock.mock.calls[0][1]?.method).toBe("POST");
+  vi.restoreAllMocks();
+ });
+});
