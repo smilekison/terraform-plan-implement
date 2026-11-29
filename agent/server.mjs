@@ -224,7 +224,8 @@ const server = createServer(async (req, res) => {
    if (!idOk(body.workspaceId)) return send(res, 400, { error: "Invalid workspace id" }, origin);
    const action = body.action;
    if (!["init", "fmt", "validate", "plan", "show", "apply", "destroy-plan", "show-destroy", "apply-destroy"].includes(action)) return send(res, 400, { error: "Action not allowlisted" }, origin);
-   const cwd = await getWorkspace(body.workspaceId);
+   const cwd = workspaces.get(body.workspaceId);
+   if (!cwd) return send(res, 404, { error: "Workspace has not been registered" }, origin);
    if ([...jobs.values()].some(j => j.workspaceId === body.workspaceId && j.status === "running")) return send(res, 409, { error: "A job is already running for this workspace" }, origin);
    if (!["init", "fmt"].includes(action) && !((await stat(join(cwd, "main.tf")).catch(() => null))?.isFile())) return send(res, 409, { error: "main.tf is required in this workspace" }, origin);
    const state = workspaceState.get(body.workspaceId);

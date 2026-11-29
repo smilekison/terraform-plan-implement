@@ -139,6 +139,33 @@ export function TerraformExecutionPage() {
   } finally { setLoadingFile(false); }
  }, [client, busy, loadingFile, sourceDirty, activeFile, workspaceId]);
 
+
+ const refreshWorkspace = useCallback(async () => {
+  if (!client || busy || loadingFile) return;
+  setLoadingFile(true); setError(""); setMessage("");
+  try {
+   const listing = await client.listFiles(workspaceId);
+   if (sourceDirty && !window.confirm("Reload from the local workspace and discard unsaved editor changes?")) return;
+   const selected = await client.readFile(workspaceId, activeFile);
+   if (!selected) {
+    setFiles(listing.files);
+    const fallback = await client.readFile(workspaceId, "main.tf");
+    if (fallback) {
+     setActiveFile("main.tf"); setSource(fallback.content); setWorkspaceRevision(fallback.revision);
+     setSourceDirty(false); setMessage("The selected file was missing; main.tf was reloaded.");
+    } else {
+     setError("The selected file no longer exists and main.tf could not be found.");
+    }
+    return;
+   }
+   setFiles(listing.files); setActiveFile(selected.name); setSource(selected.content);
+   setWorkspaceRevision(selected.revision); setSourceDirty(false);
+   setMessage("Workspace files refreshed from the local agent.");
+  } catch (reason) {
+   setError(reason instanceof Error ? reason.message : "Could not refresh local workspace");
+  } finally { setLoadingFile(false); }
+ }, [client, busy, loadingFile, workspaceId, activeFile, sourceDirty]);
+
  const addFile = useCallback(async () => {
   if (!client) return;
   const name = newFileName.trim();
@@ -240,6 +267,7 @@ export function TerraformExecutionPage() {
       {files.map(file=><option key={file.name} value={file.name}>{file.name}</option>)}
      </select>
      <span className="card-sub">{files.length} file{files.length===1?"":"s"}</span>
+     <button className="btn" onClick={()=>void refreshWorkspace()} disabled={!connected||busy||loadingFile}><Wifi size={12}/> Refresh workspace</button>
      {loadingFile&&<span className="card-sub">Loading file…</span>}
     </div>
     <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap",marginBottom:9}}>

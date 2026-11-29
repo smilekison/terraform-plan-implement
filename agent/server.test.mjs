@@ -212,3 +212,14 @@ test("file reads and lists do not implicitly create an unregistered workspace", 
  const dirs = await (await import("node:fs/promises")).readdir(root);
  assert.equal(dirs.includes("ghost-workspace"), false);
 }));
+
+test("valid job actions require explicit workspace registration", async () => withAgent(async ({ base, headers, root }) => {
+ const response = await fetch(base + "/v1/jobs", {
+  method: "POST", headers,
+  body: JSON.stringify({ workspaceId: "unregistered-job", action: "init" })
+ });
+ assert.equal(response.status, 404);
+ assert.match((await response.json()).error, /workspace has not been registered/i);
+ const dirs = await (await import("node:fs/promises")).readdir(root);
+ assert.equal(dirs.includes("unregistered-job"), false);
+}));

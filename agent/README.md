@@ -44,7 +44,7 @@ Normal plans are saved as `.infrasim/approved.tfplan`; destroy plans use `.infra
 
 ## Agent API
 
-All routes except `GET /health` require `Authorization: Bearer <token>`.
+All routes except `GET /health` require `Authorization: Bearer <token>`. `POST /v1/workspaces` is the only route that creates/registers a workspace; file and job routes return `404` for an unregistered ID.
 
 - `POST /v1/workspaces` — create/register a workspace
 - `GET /v1/workspaces` — list in-memory registered workspaces
@@ -60,6 +60,6 @@ The agent uses `spawn` with `shell: false`, has a 15-minute job timeout, caps ou
 
 This is a single-user developer preview, not a production runner. Terraform providers, provisioners and modules are executable code; only execute configurations and sources you trust. Pin providers and modules, inspect configuration, and prefer short-lived cloud credentials with least privilege. Do not commit secrets or hard-code credentials.
 
-The current UI uploads only `.tf` source files; it rejects `.tfvars`, secret files and binary files. Pass provider credentials through the environment/profile of the local agent. The agent currently forwards a limited set of AWS credential and region environment variables.
+The current UI provides a multi-file `.tf` editor for root-module files; the agent rejects `.tfvars`, secret files and binary files. Pass provider credentials through the environment/profile of the local agent. The agent currently forwards a limited set of AWS credential and region environment variables.
 
 Job and approval metadata are in memory. Restarting the agent invalidates registered jobs and saved-plan approvals; run init/validate/plan again. This preview does not yet implement multi-user RBAC, signed approval records, durable audit events, policy-as-code gates, state backup/restore, remote worker isolation, job cancellation, remote execution, or a production support boundary. Do not use it as a production multi-tenant deployment service.

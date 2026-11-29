@@ -8,7 +8,7 @@ A canonical infrastructure model should power the topology editor, Terraform pla
 
 ## Stage 1 — Local engineering studio (implemented baseline)
 
-The modular Next.js feature structure, topology studio, deterministic scenarios/simulation, project-keyed browser storage, import review, governance heuristics, state backup inspection, local Terraform execution page, local agent job lifecycle, exact-plan SHA checks, separate destroy workflow, and local audit views exist. This is a developer-preview baseline, not a production infrastructure control plane.
+The modular Next.js feature structure, topology studio, deterministic scenarios/simulation, project-keyed browser storage, import review, governance heuristics, state backup inspection, local Terraform execution page with multi-file editor, selectable workspaces, workspace revision conflict detection, local job history, local agent job lifecycle, exact-plan SHA checks, separate destroy workflow, and local audit views exist. This is a developer-preview baseline, not a production infrastructure control plane.
 - Guided onboarding and reusable feature architecture.
 - Import review with validation and source provenance.
 - Shared topology model across visualisation, network tools and simulations.
