@@ -140,3 +140,18 @@
 @media(max-width:1200px){.topology-workspace{grid-template-columns:minmax(0,1fr) 270px}.topology-presets-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:900px){.topology-workspace{grid-template-columns:1fr}.topology-inspector{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.topology-validation-panel{grid-column:1/-1}.topology-flow-wrap{height:560px}}
 @media(max-width:620px){.topology-status-strip,.topology-canvas-toolbar{align-items:flex-start;flex-direction:column}.topology-status-counts{gap:8px}.topology-tool-hints{gap:8px}.topology-flow-wrap{height:470px}.topology-inspector{grid-template-columns:1fr}.topology-validation-panel{grid-column:auto}.topology-presets-grid{grid-template-columns:1fr}.topology-presets-heading{flex-direction:column}.topology-header-actions .btn{padding:8px}.topology-canvas-footer{flex-direction:column}}
+
+/* Keep bidirectional source/target ports visible on all four node faces */
+.topology-resource-node .topology-handle.react-flow__handle-left,
+.topology-resource-node .topology-handle.react-flow__handle-right{top:50%;width:8px;height:8px}
+.topology-resource-node .topology-handle.react-flow__handle-left.react-flow__handle-top,
+.topology-resource-node .topology-handle.react-flow__handle-right.react-flow__handle-top{top:calc(50% - 7px)}
+.topology-resource-node .topology-handle.react-flow__handle-left.react-flow__handle-bottom,
+.topology-resource-node .topology-handle.react-flow__handle-right.react-flow__handle-bottom{top:calc(50% + 7px)}
+.topology-resource-node .topology-handle.react-flow__handle-top,
+.topology-resource-node .topology-handle.react-flow__handle-bottom{left:50%;width:8px;height:8px}
+.topology-resource-node .topology-handle.react-flow__handle-top.react-flow__handle-left,
+.topology-resource-node .topology-handle.react-flow__handle-top.react-flow__handle-right{left:calc(50% - 7px)}
+.topology-resource-node .topology-handle.react-flow__handle-bottom.react-flow__handle-left,
+.topology-resource-node .topology-handle.react-flow__handle-bottom.react-flow__handle-right{left:calc(50% + 7px)}
+.topology-check-summary{margin-top:9px;padding-top:8px;border-top:1px solid #243447;color:#8797aa;font-size:8px}
