@@ -15,3 +15,7 @@ export function migrateLegacyTopology(storage:Storage,projectId:string):Topology
 }
 export function readProjectTopology(storage:Storage,projectId:string):Topology{return readProjectTopologyMap(storage)[projectId]??createStarterTopology(projectId);}
 export function writeProjectTopology(storage:Storage,projectId:string,topology:Topology):boolean{const current=readProjectTopologyMap(storage);current[projectId]=topology;try{storage.setItem(PROJECT_TOPOLOGIES_KEY,JSON.stringify(current));return true;}catch{return false;}}
+export function ensureProjectTopology(storage:Storage,projectId:string):{topology:Topology;persisted:boolean}{
+ const map=migrateLegacyTopology(storage,projectId);const existing=map[projectId];if(existing)return {topology:existing,persisted:true};
+ const starter=createStarterTopology(projectId);return {topology:starter,persisted:writeProjectTopology(storage,projectId,starter)};
+}

@@ -1,50 +1,47 @@
 # InfraSim
 
-InfraSim is a standalone-first infrastructure design and simulation workspace. It helps engineers model infrastructure, inspect connectivity, run local validation scenarios, and review simulation events. AutoDeploy is an optional external integration, not a runtime dependency.
+InfraSim is a local-first infrastructure design, Terraform plan analysis and failure-simulation workspace. Its differentiator is explainable infrastructure engineering: engineers can design a topology, inspect connectivity, test failure scenarios, compare changes and export the reasoning behind a result. AutoDeploy can integrate later as an external product; InfraSim has no runtime dependency on AutoDeploy.
 
 ## What is included
 
-- Next.js App Router application with a responsive, keyboard-accessible engineering workspace.
-- Separate feature modules and routes for dashboard, projects, simulations, topology, network engineering, infrastructure, scenarios, environments, insights, integrations, security, and settings.
-- Shared application shell, navigation, page headers, UI primitives, and design tokens.
-- Typed infrastructure resource, connection, scenario, event, metric, and result contracts.
-- Topology validation, directed network reachability, IPv4 CIDR utilities, subnet planning, and explainable network policy evaluation.
-- Interactive 2D topology editor and 3D visualisation driven by the same saved topology model.
-- Safe static Terraform plan JSON importer for supported AWS resources. Terraform is parsed as data and never executed.
-- Deterministic local simulation engine with validation events, timeline stepping, and generated sample metric series (not live performance measurements).
-- Built-in failure profiles and user-defined scenarios for resource failure, degradation, and synthetic latency injection.
-- Projects, active project/environment selection, scenario definitions, simulation history, and preferences stored in the browser.
-- Insights and reports calculated from the saved local topology and actual recorded local simulation runs.
-- Downloadable text findings report, JSON simulation result export, topology export, and versioned JSON workspace snapshot backup.
-- Versioned workspace import validation helpers; a guided UI to restore/merge an exported workspace is not yet included.
-- API routes for health, OpenAPI, topology validation, simulation, scenario execution, reachability, network policy evaluation, and subnet planning.
-- Production Docker container and GitHub Actions checks for audit, lint, typecheck, unit tests, build, Docker build, and HTTP smoke test.
+- Modular Next.js App Router application, with page composition under `src/app` and feature implementations under `src/features`.
+- Responsive application shell, global project/environment selectors, shared UI primitives and keyboard-accessible navigation.
+- Independent local topology model per project, with one-time migration of the previous single-topology storage key.
+- Interactive 2D React Flow editor and 3D topology renderer reading the same project model.
+- Terraform plan JSON parser for supported AWS resource types. It is static analysis; no Terraform CLI or provider is executed.
+- Project-specific scenario libraries, target validation, deterministic logical simulation and project/environment/scenario-tagged run history.
+- Project-specific cost assumptions using user-entered unit rates, not invented live provider prices.
+- Project-specific saved drift baselines and validated snapshot comparison reports.
+- Project-scoped dashboard, simulation history, Insights and downloadable evidence reports.
+- Workspace JSON export and restore containing project-keyed topologies/scenario libraries, environments, context mappings, active selections, preferences and simulation history.
+- API routes for health, OpenAPI, topology validation, simulation, scenario execution, reachability, network policy evaluation and subnet planning.
+- Docker production image and GitHub Actions checks for dependency audit, lint, typecheck, unit tests, production build, Docker build and HTTP health smoke test.
 
-## Feature structure
+## Feature-oriented structure
 
 ```text
 src/
-  app/                       # Route composition only
+  app/                         # Thin route composition
   components/
-    layout/                   # App shell, sidebar, workspace header
-    ui/                       # Shared UI primitives
+    layout/                    # AppShell, Sidebar, WorkspaceHeader
+    ui/                        # Shared design-system primitives
   features/
     dashboard/
     environments/
-    infrastructure/
+    imports/                   # Terraform plan review
     insights/
     integrations/
-    network/                  # Reachability, policy lab, subnet planning
+    network/                   # Reachability, policies, subnet, costs, drift
     projects/
     scenarios/
     security/
     settings/
     simulations/
     topology/
-      model/                  # Canonical topology persistence hook
+      model/                    # Project-keyed topology repository + hook
   lib/
-    storage/                  # Validated browser persistence
-    workspace/                # Workspace contracts, export, validation
+    storage/                    # Validated, key-aware browser persistence
+    workspace/                  # Workspace contracts, selection store, backup validation
 packages/
   core/
     src/
@@ -82,14 +79,14 @@ Open http://localhost:3000.
 ## Docker
 
 ```bash
-docker build -t infrasim:local .
+docker build -t infrasim:local
 docker run --rm -p 3000:3000 infrasim:local
 ```
 
-## Scope and trust boundaries
+## Trust boundaries and roadmap
 
-This release is a local-first design and simulation studio, not a production cloud control plane. Project and environment selections are saved locally, but project contexts currently share one topology model; independent per-project topology snapshots and team collaboration are not implemented. Browser storage is not a cross-device backup: use the workspace JSON export to retain a copy.
+This first release is a local-first modelling and simulation studio, not a cloud control plane. Topologies, custom scenarios, cost assumptions, drift baselines and simulation history are project-scoped in browser storage. Workspace export/restore preserves project separation. Data is not synced to a server, account or another browser.
 
-Terraform JSON import does not execute Terraform, invoke providers, or mutate infrastructure. Simulation is deterministic logical analysis; chart values for CPU, memory, requests, and latency are generated synthetic samples rather than real measurements. The app does not monitor production SLAs, query connected AWS accounts, certify compliance, or automatically remediate resources. Insights and reports are derived only from the current saved local topology and recorded local simulation runs.
+Terraform plan JSON is parsed as data. InfraSim does not execute `terraform init`, `validate`, `plan`, `apply` or `destroy`, invoke providers, contact cloud APIs or mutate infrastructure. CPU, memory, request and latency charts use generated synthetic samples, not observed telemetry. Cost numbers come from user-entered assumptions rather than live provider price feeds. Drift comparison is between local topology snapshots, not a live inventory scan.
 
-Before adding live provider connections, implement read-only credential isolation, short-lived AssumeRole sessions, external IDs, scoped authorization, audit trails, rate limits, and explicit opt-in write capabilities.
+A real Terraform execution workflow should be delivered through a separate local execution agent. It must isolate working directories, allowlist commands, cap execution time and output, redact secrets, handle backend state and locking, use short-lived credentials, and require explicit human approval tied to the exact saved plan before any `apply` or `destroy`. The browser and Next.js request process must not expose provider credentials or arbitrary shell access.
