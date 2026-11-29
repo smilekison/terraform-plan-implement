@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Check, Circle, CircleCheck, Copy, FileCode2, LoaderCircle, RefreshCw, Save, ShieldCheck, Terminal, Wifi, WifiOff } from "lucide-react";
+import { AlertTriangle, Check, Circle, CircleCheck, Copy, FileCode2, LoaderCircle, Save, ShieldCheck, Terminal, Wifi, WifiOff } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { AGENT_URL, createAgentClient, type AgentFile, type AgentJob } from "./agent-client";
 import { defaultPlanPolicies, evaluateTerraformPlan, type PolicyResult } from "@core/governance/plan-policy";
