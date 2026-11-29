@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import {useMemo} from "react";
-import {Activity,ArrowRight,Boxes,CheckCircle2,CloudCog,Code2,GitCompareArrows,Layers3,Play,ShieldCheck,Trash2,Workflow} from "lucide-react";
+import {Activity,ArrowRight,Boxes,CloudCog,Code2,GitCompareArrows,Layers3,Play,ShieldCheck,Trash2,Workflow} from "lucide-react";
 import {PageHeader} from "@/components/ui/page-header";
 import {useActiveProjectId,useTopologyModel} from "@/features/topology/model";
 import {useWorkspaceSelection} from "@/lib/workspace/workspace-selection-store";
