@@ -35,6 +35,29 @@ async function recordEvent(type, workspaceId, summary, metadata = {}) {
  await write;
  return event;
 }
+async function recoverInterruptedJobs() {
+ const events = await readEvents();
+ const latest = new Map();
+ for (const event of [...events].reverse()) {
+  const jobId = event.metadata?.jobId;
+  if (!jobId || !String(event.type).startsWith("terraform.job_")) continue;
+  const entry = latest.get(jobId) || { jobId, workspaceId: event.workspaceId, action: event.metadata.action || "unknown", startedAt: event.occurredAt, terminal: false };
+  if (event.type === "terraform.job_started") {
+   entry.startedAt = event.occurredAt;
+   entry.action = event.metadata.action || entry.action;
+   entry.mode = event.metadata.mode || "normal";
+  } else {
+   entry.terminal = true;
+  }
+  latest.set(jobId, entry);
+ }
+ for (const entry of latest.values()) {
+  if (entry.terminal) continue;
+  await recordEvent("terraform.job_interrupted", entry.workspaceId, `Terraform ${entry.action} interrupted by local agent shutdown`, {
+   jobId: entry.jobId, action: entry.action, mode: entry.mode || "normal", reason: "agent_restart"
+  });
+ }
+}
 async function readEvents(workspaceId) {
  await auditQueue;
  const content = await readFile(auditFile, "utf8").catch(() => "");
@@ -293,7 +316,7 @@ const server = createServer(async (req, res) => {
      prior.action = event.metadata.action || prior.action; prior.mode = event.metadata.mode || prior.mode;
     } else {
      prior.finishedAt = event.occurredAt;
-     prior.status = event.type === "terraform.job_cancelled" ? "cancelled" : event.type === "terraform.job_succeeded" ? "succeeded" : "failed";
+     prior.status = event.type === "terraform.job_cancelled" ? "cancelled" : event.type === "terraform.job_interrupted" ? "interrupted" : event.type === "terraform.job_succeeded" ? "succeeded" : "failed";
      prior.exitCode = typeof event.metadata.exitCode === "number" ? event.metadata.exitCode : null;
      prior.planSha256 = typeof event.metadata.planSha256 === "string" ? event.metadata.planSha256 : undefined;
     }
@@ -320,6 +343,7 @@ const server = createServer(async (req, res) => {
  }
 });
 await mkdir(root, { recursive: true, mode: 0o700 });
+await recoverInterruptedJobs();
 server.listen(port, host, () => {
  console.log("InfraSim agent listening on http://" + host + ":" + port);
  console.log("Workspace root: " + root);

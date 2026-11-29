@@ -362,3 +362,43 @@ test("job history is reconstructed from persistent local audit after an agent re
   await rm(root,{recursive:true,force:true});
  }
 });
+
+test("agent restart marks an unfinished Terraform job as interrupted", async () => {
+ const root = await mkdtemp(join(tmpdir(), "infrasim-agent-interrupted-"));
+ const port = await allocatePort();
+ const mockTerraform = join(root, "mock-terraform");
+ await writeFile(mockTerraform, '#!/usr/bin/env node\\nsetInterval(() => {}, 1000);\\n', { mode: 0o700 });
+ await chmod(mockTerraform, 0o700);
+ const headers = { authorization: "Bearer restart-token", "content-type": "application/json" };
+ async function launch() {
+  const child = spawn(process.execPath, ["agent/server.mjs"], { env: { ...process.env, TERRAFORM_BINARY: mockTerraform, INFRASIM_AGENT_PORT: String(port), INFRASIM_AGENT_TOKEN: "restart-token", INFRASIM_AGENT_WORKSPACE_ROOT: root }, stdio: ["ignore","pipe","pipe"] });
+  const exited = once(child, "exit");
+  let stderr = "";
+  child.stderr.on("data", chunk => { stderr = (stderr+chunk.toString()).slice(-2000); });
+  const base = "http://127.0.0.1:"+port;
+  const started = Date.now(); let healthy = false;
+  while(Date.now()-started<5000){try{healthy=(await fetch(base+"/health")).ok;if(healthy)break;}catch{} if(child.exitCode!==null)break;await new Promise(r=>setTimeout(r,30));}
+  assert.equal(healthy,true,stderr||"agent failed to start");
+  return { child, exited, base };
+ }
+ let first;
+ try {
+  first=await launch();
+  await fetch(first.base+"/v1/workspaces",{method:"POST",headers,body:JSON.stringify({workspaceId:"interrupted-work"})});
+  const started=await fetch(first.base+"/v1/jobs",{method:"POST",headers,body:JSON.stringify({workspaceId:"interrupted-work",action:"init"})});
+  const {jobId}=await started.json();
+  await new Promise(r=>setTimeout(r,80));
+  first.child.kill("SIGTERM"); await first.exited;
+  const second=await launch();
+  try {
+   await fetch(second.base+"/v1/workspaces",{method:"POST",headers,body:JSON.stringify({workspaceId:"interrupted-work"})});
+   const history=await(await fetch(second.base+"/v1/jobs?workspaceId=interrupted-work",{headers})).json();
+   const recovered=history.jobs.find(item=>item.id===jobId);
+   assert.equal(recovered?.status,"interrupted");
+   assert.ok(recovered?.finishedAt);
+  } finally {second.child.kill("SIGTERM");await second.exited;}
+ } finally {
+  if(first && first.child.exitCode===null && first.child.signalCode===null){first.child.kill("SIGTERM");await first.exited;}
+  await rm(root,{recursive:true,force:true});
+ }
+});
