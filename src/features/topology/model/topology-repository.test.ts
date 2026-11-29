@@ -1,7 +1,7 @@
 import {describe,it,expect,beforeEach} from "vitest";
 import {demoTopology} from "@core/fixtures/demo-topology";
 import {createStarterTopology,migrateLegacyTopology,PROJECT_TOPOLOGIES_KEY,readProjectTopology,writeProjectTopology} from "./topology-repository";
-import {TOPOLOGY_STORAGE_KEY} from "./use-topology-model";
+import {TOPOLOGY_STORAGE_KEY} from "./constants";
 class MemoryStorage{
  private values=new Map<string,string>();
  getItem(key:string){return this.values.get(key)??null;}
