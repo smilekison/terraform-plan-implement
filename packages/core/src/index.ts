@@ -13,3 +13,5 @@ export * from "./schemas/subnet.schema";
 export * from "./topology/drift";
 export * from "./schemas/drift.schema";
 export * from "./cost/cost-model";
+
+export * from "./governance/plan-policy";
