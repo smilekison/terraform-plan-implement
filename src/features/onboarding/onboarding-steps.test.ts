@@ -6,6 +6,6 @@ describe("onboarding guide", () => {
     expect(onboardingSteps.map((step) => step.id)).toEqual(["projects", "topology", "simulate", "scenarios", "network", "costs", "drift", "terraform", "reports"]);
   });
   it("returns only known completed steps", () => {
-    expect(getCompletedSteps(["simulate", "unknown", "terraform"]).map((step) => step.id)).toEqual(["projects", "simulate", "terraform"]);
+    expect(getCompletedSteps(["simulate", "unknown", "terraform"]).map((step) => step.id)).toEqual(["simulate", "terraform"]);
   });
 });
