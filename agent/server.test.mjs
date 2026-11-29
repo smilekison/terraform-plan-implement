@@ -402,3 +402,16 @@ test("agent restart marks an unfinished Terraform job as interrupted", async () 
   await rm(root,{recursive:true,force:true});
  }
 });
+
+test("Terraform CLI version endpoint is authenticated and returns only a safe version string", async () => withAgent(async ({ base, headers }) => {
+ const unauthenticated = await fetch(base + "/v1/terraform/version");
+ assert.equal(unauthenticated.status, 401);
+ const response = await fetch(base + "/v1/terraform/version", { headers });
+ assert.equal(response.status, 200);
+ const result = await response.json();
+ assert.equal(result.installed, true);
+ assert.equal(typeof result.version, "string");
+ assert.match(result.version, /^mock-version$/);
+ assert.equal(Object.hasOwn(result, "path"), false);
+ assert.equal(Object.hasOwn(result, "environment"), false);
+}));
