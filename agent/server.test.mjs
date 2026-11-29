@@ -322,7 +322,7 @@ test("job history is reconstructed from persistent local audit after an agent re
  const root = await mkdtemp(join(tmpdir(), "infrasim-agent-restart-"));
  const port = await allocatePort();
  const mockTerraform = join(root, "mock-terraform");
- await writeFile(mockTerraform, '#!/usr/bin/env node\\nprocess.exit(0);\\n', { mode: 0o700 });
+ await writeFile(mockTerraform, '#!/usr/bin/env node\nprocess.exit(0);\n', { mode: 0o700 });
  await chmod(mockTerraform, 0o700);
  async function launch() {
   const child = spawn(process.execPath, ["agent/server.mjs"], { env: { ...process.env, TERRAFORM_BINARY: mockTerraform, INFRASIM_AGENT_PORT: String(port), INFRASIM_AGENT_TOKEN: "restart-token", INFRASIM_AGENT_WORKSPACE_ROOT: root }, stdio: ["ignore","pipe","pipe"] });
@@ -352,8 +352,10 @@ test("job history is reconstructed from persistent local audit after an agent re
   try {
    await fetch(second.base+"/v1/workspaces",{method:"POST",headers,body:JSON.stringify({workspaceId:"persist-history"})});
    const history=await(await fetch(second.base+"/v1/jobs?workspaceId=persist-history",{headers})).json();
-   assert.equal(history.jobs.some(item=>item.id===jobId&&item.status==="succeeded"),true);
-   assert.equal(Object.hasOwn(history.jobs.find(item=>item.id===jobId)||{},"output"),false);
+   const recovered = history.jobs.find(item => item.id === jobId);
+   assert.equal(recovered?.status, "succeeded");
+   assert.equal(typeof recovered?.finishedAt, "string");
+   assert.equal(Object.hasOwn(recovered || {}, "output"), false);
   } finally {second.child.kill("SIGTERM");await second.exited;}
  } finally {
   if(first && first.child.exitCode===null && first.child.signalCode===null){first.child.kill("SIGTERM");await first.exited;}
