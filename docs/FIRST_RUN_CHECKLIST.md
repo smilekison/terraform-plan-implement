@@ -20,6 +20,23 @@
 16. Open Insights for the project and export its evidence report.
 17. In Settings, export a workspace JSON backup, then restore it into the browser after confirming replacement. Verify multiple project topologies remain separate after restore.
 
+## Real Terraform execution: safety verification
+
+Before running Terraform against any account:
+
+- [ ] Confirm the installed Terraform version satisfies the configuration's `required_version`.
+- [ ] Confirm the active cloud identity, account/subscription/project and region from the provider CLI.
+- [ ] Use a disposable sandbox and least-privilege, short-lived credentials.
+- [ ] Keep credentials out of Terraform files, browser storage and Git.
+- [ ] Review all provider and module sources before `terraform init`; provider and module code runs on the local machine.
+- [ ] Run fmt, init, validate and plan in order; inspect the exact saved plan and its resource actions.
+- [ ] Review replacements, deletions, IAM changes, network exposure, data retention and estimated cost.
+- [ ] Treat policy findings as useful controls, not a guarantee of safety.
+- [ ] Re-plan and re-inspect after any file save; old approvals must not be reused.
+- [ ] Only apply a reviewed saved plan after explicit confirmation. Use the separate destroy flow only after reviewing each target.
+
+For a disconnected agent, CORS rejection, expired token, revision conflict, failed init/validate, blocked policy or interrupted job, follow the troubleshooting guide in the README. An interrupted operation must be reconciled against Terraform state and the cloud account before retrying.
+
 ## Automated quality checks
 
 ```bash
