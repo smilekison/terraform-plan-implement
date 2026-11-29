@@ -159,7 +159,9 @@ export function TopologyEditorWorkspace(){
   <PageHeader eyebrow="Engineering / visual designer" title="Topology Editor" description={`Build and validate a visual cloud architecture for ${activeProject?.name??"your active project"}.`} action={<div className="topology-header-actions">
    <input ref={importInput} type="file" accept=".json,application/json" hidden onChange={event=>importTopology(event.target.files?.[0])}/>
    <button className="btn" onClick={()=>importInput.current?.click()} disabled={!hydrated}><Upload size={14}/>Import</button>
-   <button className="btn" onClick={()=>downloadJson(model,"infrasim-topology.json")} disabled={!hydrated}><Download size={14}/>Export</button>\n   <button className="btn" onClick={()=>{if(!window.confirm("Create a new blank architecture? Export the current topology first if you need a backup."))return;const fresh=createStarterTopology(projectId);setTopology({...fresh,name:"New architecture",description:""});setNodes([]);setEdges([]);setSelected(null);setSelectedEdgeId(null);setFocusNodeIds([]);setActivePreset(null);setNotice("New blank architecture created. The previous project topology was replaced.");}} disabled={!hydrated}>New architecture</button>\n   <button className="btn" onClick={()=>{if(!nodes.length&&!edges.length)return;if(!window.confirm("Remove every resource and connection from this architecture?"))return;setNodes([]);setEdges([]);setSelected(null);setSelectedEdgeId(null);setFocusNodeIds([]);setNotice("Canvas cleared. The empty architecture is saved automatically.");}} disabled={!hydrated||(!nodes.length&&!edges.length)}>Clear canvas</button>
+   <button className="btn" onClick={()=>downloadJson(model,"infrasim-topology.json")} disabled={!hydrated}><Download size={14}/>Export</button>
+   <button className="btn" onClick={()=>{if(!window.confirm("Create a new blank architecture? Export the current topology first if you need a backup."))return;const fresh=createStarterTopology(projectId);setTopology({...fresh,name:"New architecture",description:""});setNodes([]);setEdges([]);setSelected(null);setSelectedEdgeId(null);setFocusNodeIds([]);setActivePreset(null);setNotice("New blank architecture created. The previous project topology was replaced.");}} disabled={!hydrated}>New architecture</button>
+   <button className="btn" onClick={()=>{if(!nodes.length&&!edges.length)return;if(!window.confirm("Remove every resource and connection from this architecture?"))return;setNodes([]);setEdges([]);setSelected(null);setSelectedEdgeId(null);setFocusNodeIds([]);setNotice("Canvas cleared. The empty architecture is saved automatically.");}} disabled={!hydrated||(!nodes.length&&!edges.length)}>Clear canvas</button>
    <button className="btn btn-primary" onClick={()=>setNotice(errors.length?`Validation found ${errors.length} errors and ${warnings.length} warnings. Review the checks.`:"Validation complete: no blocking architecture errors detected.")} disabled={!hydrated}><CheckCircle2 size={14}/>Validate</button>
   </div>}/>
   <TopologySettings name={topology.name} description={topology.description} onSave={(name,description)=>{setTopology(current=>updateTopologyDetails(current,{name,description}));setNotice("Architecture details saved.");}}/>
@@ -173,7 +175,9 @@ export function TopologyEditorWorkspace(){
     {selectedEdge ? (
      <ConnectionInspector
       edge={selectedEdge}
-      resources={nodes.map(node=>({id:node.id,name:node.data.label}))}\n      onEndpointsChange={(source,target)=>{if(source===target){setNotice("A connection cannot point to the same resource at both ends.");return;}setEdges(current=>current.map(edge=>edge.id===selectedEdge.id?{...edge,source,target}:edge));}}\n      onProtocolChange={value=>setEdges(current=>current.map(edge=>edge.id===selectedEdge.id?{...edge,label:value}:edge))}
+      resources={nodes.map(node=>({id:node.id,name:node.data.label}))}
+      onEndpointsChange={(source,target)=>{if(source===target){setNotice("A connection cannot point to the same resource at both ends.");return;}setEdges(current=>current.map(edge=>edge.id===selectedEdge.id?{...edge,source,target}:edge));}}
+      onProtocolChange={value=>setEdges(current=>current.map(edge=>edge.id===selectedEdge.id?{...edge,label:value}:edge))}
       onPortChange={value=>{
        const port=value.trim()===""?undefined:Number(value);
        if(port===undefined||(Number.isInteger(port)&&port>=0&&port<=65535)){
@@ -186,7 +190,8 @@ export function TopologyEditorWorkspace(){
     ) : (
      <TopologyInspector
       node={selectedNode}
-      onRename={value=>{if(value.trim())updateSelected({label:value});else setNotice("Resource name cannot be empty.");}}\n      onKindChange={value=>updateSelected({kind:value})}
+      onRename={value=>{if(value.trim())updateSelected({label:value});else setNotice("Resource name cannot be empty.");}}
+      onKindChange={value=>updateSelected({kind:value})}
       onRegionChange={value=>{if(value.trim())updateSelected({region:value});else setNotice("Region cannot be empty.");}}
       onStatusChange={value=>updateSelected({status:value})}
       onCidrChange={value=>updateSelected({cidr:value||undefined})}

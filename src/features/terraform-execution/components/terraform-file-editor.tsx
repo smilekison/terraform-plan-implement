@@ -21,7 +21,9 @@ interface TerraformFileEditorProps {
   onSourceChange: (value: string) => void;
   onSave: () => void;
   onNewFileNameChange: (value: string) => void;
-  onAddFile: () => void;\n  generatedBundleAvailable: boolean;\n  onImportGeneratedBundle: () => void;
+  onAddFile: () => void;
+  generatedBundleAvailable: boolean;
+  onImportGeneratedBundle: () => void;
 }
 
 export function TerraformFileEditor({
@@ -53,7 +55,9 @@ export function TerraformFileEditor({
         <span className={sourceDirty ? "status warn" : "status"}>{sourceDirty ? "Unsaved edits" : "Saved"}</span>
       </div>
 
-      {connected && generatedBundleAvailable && <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:10,margin:"12px 0",padding:10,border:"1px solid #315b4c",borderRadius:8,background:"#10231e"}}><div><div style={{fontSize:10,fontWeight:700,color:"#b8ead8"}}>Topology-generated Terraform bundle available</div><div className="card-sub">Import generated .tf files into this local agent workspace. Existing files require confirmation.</div></div><button className="btn btn-primary" onClick={onImportGeneratedBundle} disabled={busy||loadingFile}><Upload size={12}/>Import bundle</button></div>}\n\n      <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", margin: "12px 0" }}>
+      {connected && generatedBundleAvailable && <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:10,margin:"12px 0",padding:10,border:"1px solid #315b4c",borderRadius:8,background:"#10231e"}}><div><div style={{fontSize:10,fontWeight:700,color:"#b8ead8"}}>Topology-generated Terraform bundle available</div><div className="card-sub">Import generated .tf files into this local agent workspace. Existing files require confirmation.</div></div><button className="btn btn-primary" onClick={onImportGeneratedBundle} disabled={busy||loadingFile}><Upload size={12}/>Import bundle</button></div>}
+
+      <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", margin: "12px 0" }}>
         <label className="card-sub" htmlFor="terraform-file-select">Open file</label>
         <select
           id="terraform-file-select"

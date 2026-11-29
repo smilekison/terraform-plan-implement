@@ -8,7 +8,9 @@ import { defaultPlanPolicies, evaluateTerraformPlan, type PolicyResult } from "@
 import { appendAuditEvent } from "@/lib/audit/audit-log";
 import { loadPlanPolicies } from "@/lib/governance/policy-store";
 import { buildSupportDiagnostics } from "./support-diagnostics";
-import { ExecutionTargetScope, type ExecutionTargetMode } from "./components/execution-target-scope";\nimport {useActiveProjectId} from "@/features/topology/model";\nimport {loadGeneratedTerraformBundle,type StoredTerraformBundle} from "@/features/terraform-generation/bundle-store";
+import { ExecutionTargetScope, type ExecutionTargetMode } from "./components/execution-target-scope";
+import {useActiveProjectId} from "@/features/topology/model";
+import {loadGeneratedTerraformBundle,type StoredTerraformBundle} from "@/features/terraform-generation/bundle-store";
 import {
   DEFAULT_WORKSPACE_ID,
   STARTER_CONFIGURATION,
@@ -53,7 +55,8 @@ export function TerraformExecutionPage() {
  const [planMode, setPlanMode] = useState<TerraformPlanMode>("normal");
  const [policyResult, setPolicyResult] = useState<PolicyResult | null>(null);
  const [policies, setPolicies] = useState(defaultPlanPolicies);
- useEffect(() => { setPolicies(loadPlanPolicies()); }, []);\n useEffect(() => { try { setGeneratedBundle(loadGeneratedTerraformBundle(window.localStorage,projectId)); } catch { setGeneratedBundle(null); } }, [projectId]);
+ useEffect(() => { setPolicies(loadPlanPolicies()); }, []);
+ useEffect(() => { try { setGeneratedBundle(loadGeneratedTerraformBundle(window.localStorage,projectId)); } catch { setGeneratedBundle(null); } }, [projectId]);
  const [busy, setBusy] = useState(false);
  const [approval, setApproval] = useState(false);
  const [destroyApproval, setDestroyApproval] = useState(false);
@@ -187,8 +190,8 @@ export function TerraformExecutionPage() {
   if (sourceDirty && !window.confirm("Discard unsaved changes to "+activeFile+" before creating a file?")) return;
   setBusy(true); setError(""); setMessage("");
   try {
-   const response = await client.saveFile(workspaceId, name, "# "+name+"\\n", workspaceRevision ?? 0);
-   setFiles(response.files); setWorkspaceRevision(response.revision); setActiveFile(name); setSource("# "+name+"\\n"); setSourceDirty(false); setNewFileName("");
+   const response = await client.saveFile(workspaceId, name, "# "+name+"\n", workspaceRevision ?? 0);
+   setFiles(response.files); setWorkspaceRevision(response.revision); setActiveFile(name); setSource("# "+name+"\n"); setSourceDirty(false); setNewFileName("");
    invalidatePlan(); setMessage(name+" created. Add your Terraform configuration and save it.");
   } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not create Terraform file"); }
   finally { setBusy(false); }
@@ -375,7 +378,7 @@ export function TerraformExecutionPage() {
  }, []);
 
  const handleResetSample = useCallback(() => {
-  setSource(activeFile === "main.tf" ? STARTER_CONFIGURATION : "# " + activeFile + "\\n");
+  setSource(activeFile === "main.tf" ? STARTER_CONFIGURATION : "# " + activeFile + "\n");
   setSourceDirty(true);
  }, [activeFile]);
 
