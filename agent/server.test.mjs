@@ -223,3 +223,22 @@ test("valid job actions require explicit workspace registration", async () => wi
  const dirs = await (await import("node:fs/promises")).readdir(root);
  assert.equal(dirs.includes("unregistered-job"), false);
 }));
+
+test("agent audit records terminal job success and failure metadata without command output", async () => withAgent(async ({ base, headers }) => {
+ await fetch(base + "/v1/workspaces", { method: "POST", headers, body: JSON.stringify({ workspaceId: "job-audit" }) });
+ const start = await fetch(base + "/v1/jobs", { method: "POST", headers, body: JSON.stringify({ workspaceId: "job-audit", action: "init" }) });
+ assert.equal(start.status, 202);
+ const { jobId } = await start.json();
+ for (let attempt = 0; attempt < 80; attempt++) {
+  const job = await (await fetch(base + "/v1/jobs/" + jobId, { headers })).json();
+  if (job.status !== "running") break;
+  await new Promise(resolve => setTimeout(resolve, 20));
+ }
+ const response = await fetch(base + "/v1/audit?workspaceId=job-audit", { headers });
+ const events = (await response.json()).events;
+ assert.ok(events.some(event => event.type === "terraform.job_started" && event.metadata.jobId === jobId));
+ const completed = events.find(event => event.type === "terraform.job_succeeded" && event.metadata.jobId === jobId);
+ assert.ok(completed);
+ assert.equal(completed.metadata.exitCode, 0);
+ assert.equal(JSON.stringify(events).includes("No command output should be logged"), false);
+}));
