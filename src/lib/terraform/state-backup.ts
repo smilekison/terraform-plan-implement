@@ -69,7 +69,7 @@ function inspectState(value: unknown): StateInspection {
   });
 
   return {
-    formatVersion: typeof value.terraform_version === "string" ? null : null,
+    formatVersion: typeof value.format_version === "string" ? value.format_version : null,
     terraformVersion: typeof value.terraform_version === "string" ? value.terraform_version : null,
     lineage: typeof value.lineage === "string" ? value.lineage : null,
     serial: value.serial as number,
