@@ -1,3 +1,4 @@
+import React from "react";
 "use client";
 
 import { Circle, CircleCheck, LoaderCircle, Terminal } from "lucide-react";

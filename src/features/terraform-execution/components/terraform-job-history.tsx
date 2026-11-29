@@ -1,3 +1,4 @@
+import React from "react";
 "use client";
 
 import { AlertTriangle, Copy, Terminal } from "lucide-react";

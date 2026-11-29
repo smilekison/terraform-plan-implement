@@ -1,3 +1,4 @@
+import React from "react";
 "use client";
 
 import { Copy, FileCode2, Save, Wifi } from "lucide-react";
