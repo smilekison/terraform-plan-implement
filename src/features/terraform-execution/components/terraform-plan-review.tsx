@@ -144,7 +144,7 @@ export function TerraformPlanReview({
 
           <label style={{ display: "flex", gap: 9, alignItems: "center", fontSize: 10, marginTop: 14 }}>
             <input type="checkbox" checked={approval} onChange={event => onApprovalChange(event.target.checked)} />
-            I reviewed the resources, actions, account, and region in this exact plan.
+            I reviewed the resources, actions, target account or project, and region in this exact plan.
           </label>
         </section>
       )}
@@ -153,8 +153,7 @@ export function TerraformPlanReview({
         <section className="card" style={{ borderColor: "#795c34" }}>
           <div style={{ fontSize: 12, fontWeight: 700, color: "#efc17c" }}>Final apply confirmation</div>
           <p className="card-sub" style={{ lineHeight: 1.6, marginTop: 7 }}>
-            Applying changes real infrastructure and may incur charges or cause downtime. Confirm the AWS account,
-            permissions, region, and plan before proceeding.
+            Applying this saved plan changes the state managed by this workspace. It may create, change or delete cloud resources and can incur charges or downtime. Confirm the target account or project, region, credentials and exact resource actions before proceeding.
           </p>
           <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
             <button className="btn btn-primary" onClick={onApply} disabled={!approval}>Apply reviewed plan</button>
