@@ -34,7 +34,7 @@ Never use a wildcard origin, bind to `0.0.0.0`, publish port 4318, or proxy this
 
 1. Open **Terraform execution** in InfraSim.
 2. Paste the bearer token printed by the local agent, then click **Connect agent**.
-3. Review the sample `main.tf` (it creates an AWS S3 bucket with a placeholder name) or replace it with your own reviewed root module.
+3. The starter `main.tf` is deliberately provider-neutral and creates no resources. Add a provider and resources only after confirming the target account, region and credential source.
 4. Save configuration to the local workspace.
 5. Run `terraform init`, then `terraform validate`, then create a `terraform plan`.
 6. Inspect the saved binary plan through `terraform show -json`. Review the resource addresses, action counts, cloud account, and region.
@@ -62,4 +62,4 @@ This is a single-user developer preview, not a production runner. Terraform prov
 
 The current UI provides a multi-file `.tf` editor for root-module files; the agent rejects `.tfvars`, secret files and binary files. Pass provider credentials through the environment/profile of the local agent. The agent currently forwards a limited set of AWS credential and region environment variables.
 
-Job and approval metadata are in memory. Restarting the agent invalidates registered jobs and saved-plan approvals; run init/validate/plan again. This preview does not yet implement multi-user RBAC, signed approval records, durable audit events, policy-as-code gates, state backup/restore, remote worker isolation, job cancellation, remote execution, or a production support boundary. Do not use it as a production multi-tenant deployment service.
+Job and approval metadata are in memory. Restarting the agent invalidates registered jobs and saved-plan approvals; run init/validate/plan again. The preview includes user-requested job cancellation and local state-backup inspection/checksum verification, but not state backup creation from a backend, state restoration, multi-user RBAC, signed approvals, immutable audit events, server-enforced policy-as-code, remote worker isolation, remote execution or a production support boundary. Do not use it as a production multi-tenant deployment service.
