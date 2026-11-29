@@ -97,7 +97,7 @@ export function OnboardingPage() {
         <div><div className="eyebrow">You are ready for the next level</div><h2>From model to Terraform plan</h2><p>Once you understand the local model and simulation workflow, use Terraform execution to initialise, validate and inspect a plan. Applying it is a deliberate real-world action and is not part of the beginner simulation.</p></div>
         <Link className="btn btn-primary" href="/terraform">Explore Terraform execution <ArrowRight size={13} /></Link>
       </section>
-      <p className="card-sub onboarding-footnote">InfraSim's local topology, network checks and logical simulations do not prove that cloud resources exist or are reachable. The Terraform agent is experimental; review the Security page before using it with real credentials.</p>
+      <p className="card-sub onboarding-footnote">InfraSim&apos;s local topology, network checks and logical simulations do not prove that cloud resources exist or are reachable. The Terraform agent is experimental; review the Security page before using it with real credentials.</p>
     </div>
   );
 }

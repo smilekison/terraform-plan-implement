@@ -2,7 +2,7 @@
 import {useCallback,useEffect,useMemo,useRef,useState} from "react";
 import {ReactFlow,Background,Controls,MiniMap,addEdge,useEdgesState,useNodesState,Panel,type Connection,type Edge,type Node} from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import {Database,Globe,Network,Plus,Router,Server,Shield,Workflow,Layers3,HardDrive,CheckCircle2,AlertTriangle,Download,Upload,LayoutTemplate,Trash2,ZoomIn,MousePointer2} from "lucide-react";
+import {Database,Globe,Network,Plus,Router,Server,Shield,Workflow,Layers3,HardDrive,CheckCircle2,AlertTriangle,Download,Upload,LayoutTemplate,Trash2,MousePointer2} from "lucide-react";
 import {PageHeader} from "@/components/ui/page-header";
 import {downloadJson} from "@/lib/files/download-json";
 import {useActiveProjectId,useTopologyModel} from "@/features/topology/model";
