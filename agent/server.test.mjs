@@ -20,18 +20,6 @@ async function allocatePort() {
  return port;
 }
 
-async function reservePort() {
- const probe = createNetServer();
- await new Promise((resolve, reject) => {
-  probe.once("error", reject);
-  probe.listen(0, "127.0.0.1", resolve);
- });
- const address = probe.address();
- if (!address || typeof address === "string") throw new Error("Could not allocate a local test port");
- const port = address.port;
- await new Promise((resolve, reject) => probe.close(error => error ? reject(error) : resolve()));
- return port;
-}
 async function withAgent(run, delayMs = 0) {
  const root = await mkdtemp(join(tmpdir(), "infrasim-agent-"));
  const port = await allocatePort();
@@ -213,7 +201,8 @@ test("workspace job history is scoped and omits full command output", async () =
  assert.equal(Object.hasOwn(body.jobs[0], "output"), false);
  assert.equal(typeof body.jobs[0].outputPreview, "string");
  const other = await fetch(base + "/v1/jobs?workspaceId=job-history-b", { headers });
- assert.equal((await other.json()).jobs.length, 0);
+ assert.equal(other.status, 404);
+
 }));
 
 test("workspace revision prevents stale browser edits from overwriting newer configuration", async () => withAgent(async ({ base, headers }) => {
