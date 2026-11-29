@@ -1,0 +1,3 @@
+import {describe,expect,it} from "vitest";
+import {defaultPlanPolicies,evaluateTerraformPlan} from "@core/governance/plan-policy";
+describe("Plan policy lab integration",()=>{it("returns actionable critical findings for sample changes",()=>{const r=evaluateTerraformPlan([{address:"aws_s3_bucket.public",type:"aws_s3_bucket",actions:["delete"],after:{acl:"public-read"}}]);expect(r.allowed).toBe(false);expect(r.findings[0].remediation.length).toBeGreaterThan(10);});it("honours policy toggles",()=>{expect(evaluateTerraformPlan([{address:"aws_bucket.old",type:"aws_s3_bucket",actions:["delete"]}],defaultPlanPolicies.map(p=>({...p,enabled:false}))).allowed).toBe(true);});});

@@ -15,3 +15,5 @@ export * from "./schemas/drift.schema";
 export * from "./cost/cost-model";
 
 export * from "./governance/plan-policy";
+
+export * from "./governance/plan-policy";
