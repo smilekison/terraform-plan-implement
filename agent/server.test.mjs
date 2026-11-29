@@ -5,22 +5,36 @@ import { once } from "node:events";
 import { mkdtemp, rm, readFile, writeFile, chmod } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createServer as createNetServer } from "node:net";
 
+async function reservePort() {
+ const probe = createNetServer();
+ await new Promise((resolve, reject) => {
+  probe.once("error", reject);
+  probe.listen(0, "127.0.0.1", resolve);
+ });
+ const address = probe.address();
+ if (!address || typeof address === "string") throw new Error("Could not allocate a local test port");
+ const port = address.port;
+ await new Promise((resolve, reject) => probe.close(error => error ? reject(error) : resolve()));
+ return port;
+}
 async function withAgent(run, delayMs = 0) {
  const root = await mkdtemp(join(tmpdir(), "infrasim-agent-"));
- const port = 44000 + Math.floor(Math.random() * 1000);
+ const port = await reservePort();
  const mockTerraform = join(root, "mock-terraform");
  await writeFile(mockTerraform, '#!/usr/bin/env node\nimport fs from "node:fs";\nconst args=process.argv.slice(2);\nif(args[0]==="init" && process.env.INFRASIM_AGENT_WORKSPACE_ROOT && process.cwd().endsWith("cancel-running") && Number(process.env.MOCK_TERRAFORM_DELAY_MS)>0) await new Promise(r=>setTimeout(r,Number(process.env.MOCK_TERRAFORM_DELAY_MS)));\nif(args[0]==="plan"){const out=args.find(arg=>arg.startsWith("-out="));if(out){fs.mkdirSync(".infrasim",{recursive:true});fs.writeFileSync(out.slice(5),"mock-binary-plan");}process.exit(2);}\nif(args[0]==="show"){process.stdout.write(JSON.stringify({format_version:"1.2",resource_changes:[]}));process.exit(0);}\nprocess.exit(0);\n', { mode: 0o700 });
  await chmod(mockTerraform, 0o700);
  const child = spawn(process.execPath, ["agent/server.mjs"], { env: { ...process.env, TERRAFORM_BINARY: mockTerraform, INFRASIM_AGENT_PORT: String(port), INFRASIM_AGENT_TOKEN: "test-token", INFRASIM_AGENT_WORKSPACE_ROOT: root, MOCK_TERRAFORM_DELAY_MS: String(delayMs) }, stdio: ["ignore", "pipe", "pipe"] });
  const exited = once(child, "exit");
- let stderr = "";
+ let stderr = "", stdout = "";
  child.stderr.on("data", chunk => { stderr = (stderr + chunk.toString()).slice(-4000); });
+ child.stdout.on("data", chunk => { stdout = (stdout + chunk.toString()).slice(-4000); });
  const base = "http://127.0.0.1:" + port;
  try {
   const start = Date.now(); let response;
   while (Date.now() - start < 5000) { try { response = await fetch(base + "/health"); if (response.ok) break; } catch {} if (child.exitCode !== null) break; await new Promise(r => setTimeout(r, 50)); }
-  assert.ok(response?.ok, `Agent failed to start (exit ${child.exitCode ?? "running"}): ${stderr || "no health response"}`);
+  assert.ok(response?.ok, `Agent failed to start on ${port} (exit ${child.exitCode ?? "running"}): ${stderr || stdout || "no health response"}`);
   return await run({ base, root, headers: { authorization: "Bearer test-token", "content-type": "application/json" } });
  } finally {
   if (child.exitCode === null && child.signalCode === null) child.kill("SIGTERM");
