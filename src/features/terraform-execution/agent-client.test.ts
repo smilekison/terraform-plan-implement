@@ -84,3 +84,22 @@ describe("privacy-filtered support diagnostics", () => {
   expect(diagnostics.privacy.excluded).toContain("Terraform state contents");
  });
 });
+
+describe("Terraform CLI preflight client", () => {
+ it("returns the locally installed Terraform version", async () => {
+  const fetchMock=vi.spyOn(globalThis,"fetch").mockResolvedValueOnce(new Response(JSON.stringify({
+   installed:true,version:"1.9.8",detail:"Terraform CLI is available to the local agent."
+  }),{status:200}));
+  const result=await createAgentClient("test-token").terraformVersion();
+  expect(fetchMock.mock.calls[0][0]).toBe(AGENT_URL+"/v1/terraform/version");
+  expect(result.version).toBe("1.9.8");
+  vi.restoreAllMocks();
+ });
+ it("preserves missing CLI diagnostics from the agent", async () => {
+  vi.spyOn(globalThis,"fetch").mockResolvedValueOnce(new Response(JSON.stringify({
+   installed:false,version:null,detail:"Terraform CLI could not be started."
+  }),{status:503}));
+  await expect(createAgentClient("test-token").terraformVersion()).rejects.toBeInstanceOf(AgentError);
+  vi.restoreAllMocks();
+ });
+});
