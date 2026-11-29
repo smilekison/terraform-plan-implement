@@ -479,3 +479,13 @@ test("workspace supports local Terraform variable files without exposing them in
  const hidden = await fetch(base + "/v1/workspaces/variables-workspace/files", { method: "POST", headers, body: JSON.stringify({ name: ".secrets.tfvars", content: "secret = true" }) });
  assert.equal(hidden.status, 400);
 }));
+
+test("Terraform state and plan artefacts are never accepted as editable agent files", async () => withAgent(async ({ base, headers }) => {
+ await fetch(base + "/v1/workspaces", { method: "POST", headers, body: JSON.stringify({ workspaceId: "reject-state-files" }) });
+ for (const name of ["terraform.tfstate","terraform.tfstate.backup","terraform.tfplan","approved.tfplan","terraform.tfstate.json"]) {
+  const response=await fetch(base+"/v1/workspaces/reject-state-files/files",{method:"POST",headers,body:JSON.stringify({name,content:"{}"})});
+  assert.equal(response.status,400,name);
+ }
+ const accepted=await fetch(base+"/v1/workspaces/reject-state-files/files",{method:"POST",headers,body:JSON.stringify({name:"env.production.tfvars",content:"region = \"eu-west-1\""})});
+ assert.equal(accepted.status,200);
+}));
