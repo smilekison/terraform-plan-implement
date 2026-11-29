@@ -5,13 +5,17 @@ import { FileCheck2, ShieldCheck, Upload, Copy, Database, Layers3 } from "lucide
 import { PageHeader } from "@/components/ui/page-header";
 import { createStateManifest, verifyStateBackup, type StateManifest } from "@/lib/terraform/state-backup";
 import { appendAuditEvent } from "@/lib/audit/audit-log";
+import {useTopologyModel} from "@/features/topology/model";
+import {mergeStateInventoryIntoTopology} from "./state-to-topology";
 
 export function TerraformStatePage() {
+  const [topology,setTopology,topologyHydrated]=useTopologyModel();
   const [manifest, setManifest] = useState<StateManifest | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [expectedSha, setExpectedSha] = useState("");
   const [copyMessage, setCopyMessage] = useState("");
+  const [inventoryMessage,setInventoryMessage]=useState("");
 
   async function inspect(file?: File) {
     if (!file) return;
@@ -44,6 +48,15 @@ export function TerraformStatePage() {
     } finally {
       setBusy(false);
     }
+  }
+
+  function importInventory(){
+    if(!manifest?.inspection||!topologyHydrated)return;
+    if(!window.confirm("Import supported managed resources from this state snapshot into the active topology? Existing imported resources will be updated; connections will not be inferred."))return;
+    const result=mergeStateInventoryIntoTopology(topology,manifest.inspection,manifest.filename);
+    setTopology(result.topology);
+    appendAuditEvent({type:"state.inventory_imported",actor:"local-user",workspaceId:"active-project",summary:"Imported Terraform state inventory into topology",metadata:{filename:manifest.filename,added:result.added,updated:result.updated,skipped:result.skipped}});
+    setInventoryMessage("State inventory merged into the active topology: "+result.added+" added, "+result.updated+" updated, "+result.skipped+" unsupported/data resources skipped. No network connections were inferred.");
   }
 
   async function copyManifest() {
@@ -158,7 +171,8 @@ export function TerraformStatePage() {
             </div>
             <div className="card-sub" style={{ marginTop: 14 }}>SHA-256 digest</div>
             <code style={{ display: "block", wordBreak: "break-all", fontSize: 10, margin: "7px 0 12px" }}>{manifest.sha256}</code>
-            <button className="btn" onClick={() => void copyManifest()}><Copy size={13} /> Copy manifest</button>
+            <div style={{display:"flex",gap:8,flexWrap:"wrap"}}><button className="btn" onClick={() => void copyManifest()}><Copy size={13} /> Copy manifest</button><button className="btn btn-primary" onClick={importInventory} disabled={!topologyHydrated}><Layers3 size={13}/>Import inventory into topology</button></div>
+            {inventoryMessage&&<p className="card-sub" role="status" style={{marginTop:9,color:"#9fe6d0"}}>{inventoryMessage}</p>}
             {copyMessage && <span className="card-sub" role="status" style={{ marginLeft: 10 }}>{copyMessage}</span>}
             <p className="card-sub" style={{ marginTop: 12, lineHeight: 1.7 }}>
               {manifest.integrityVerified
