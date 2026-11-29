@@ -13,8 +13,8 @@ export async function createStateManifest(filename:string,bytes:Uint8Array):Prom
 }
 export async function verifyStateBackup(filename:string,bytes:Uint8Array,expectedSha256:string):Promise<StateManifest>{
  const manifest=await createStateManifest(filename,bytes);
- if(!/^[a-f0-9]{64}$/i.test(expectedSha256)||manifest.sha256.toLowerCase()!==expectedSha256.toLowerCase())throw new Error("State backup checksum verification failed.");
  let value:unknown;try{value=JSON.parse(new TextDecoder().decode(bytes));}catch{throw new Error("State backup is not valid JSON.");}
  if(!value||typeof value!=="object"||Array.isArray(value)||!("version" in value)||!("serial" in value)||!("resources" in value))throw new Error("File does not match the Terraform state JSON structure.");
+ if(!/^[a-f0-9]{64}$/i.test(expectedSha256)||manifest.sha256.toLowerCase()!==expectedSha256.toLowerCase())throw new Error("State backup checksum verification failed.");
  return manifest;
 }
