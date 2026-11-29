@@ -221,3 +221,6 @@
 .topology-header-actions{max-width:760px;justify-content:flex-end}
 .topology-header-actions .btn{white-space:nowrap}
 @media(max-width:1100px){.topology-header-actions{justify-content:flex-start}}
+
+.terraform-generator-stale{display:flex;align-items:center;gap:9px;margin-top:12px;padding:11px 13px;border-color:#775d32;color:#e6c68e;font-size:9px;line-height:1.6}
+.terraform-generator-stale svg{flex:0 0 auto}
