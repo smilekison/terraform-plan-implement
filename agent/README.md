@@ -34,7 +34,7 @@ Never use a wildcard origin, bind to `0.0.0.0`, publish port 4318, or proxy this
 
 1. Open **Terraform execution** in InfraSim.
 2. Paste the bearer token printed by the local agent, then click **Connect agent**.
-3. The starter `main.tf` is deliberately provider-neutral and creates no resources. Add a provider and resources only after confirming the target account, region and credential source.
+3. The starter `main.tf` is deliberately provider-neutral and creates no resources. Add a provider and resources only after confirming the target account, region and credential source.\n4. Click **Check Terraform installation** and confirm the version shown is available to the agent. If the check fails, install Terraform or correct the agent PATH before proceeding.
 4. Save configuration to the local workspace.
 5. Run `terraform init`, then `terraform validate`, then create a `terraform plan`.
 6. Inspect the saved binary plan through `terraform show -json`. Review the resource addresses, action counts, cloud account, and region.
@@ -47,7 +47,7 @@ Normal plans are saved as `.infrasim/approved.tfplan`; destroy plans use `.infra
 All routes except `GET /health` require `Authorization: Bearer <token>`. `POST /v1/workspaces` is the only route that creates/registers a workspace; file and job routes return `404` for an unregistered ID.
 
 - `POST /v1/workspaces` — create/register a workspace
-- `GET /v1/workspaces` — list in-memory registered workspaces
+- `GET /v1/terraform/version` — authenticated Terraform CLI version preflight; returns only a version string or actionable missing-binary detail\n- `GET /v1/workspaces` — list in-memory registered workspaces
 - `GET /v1/workspaces/:id/files` — list supported Terraform files
 - `GET /v1/workspaces/:id/files/:name` — read an existing supported `.tf` file without overwriting it
 - `POST /v1/workspaces/:id/files` — write a UTF-8 `.tf` file (simple filename only, 1 MB maximum)
