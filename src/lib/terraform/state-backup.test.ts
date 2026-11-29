@@ -4,6 +4,7 @@ import { createStateManifest, verifyStateBackup } from "./state-backup";
 const state = {
   version: 4,
   terraform_version: "1.9.8",
+  format_version: "1.0",
   serial: 3,
   lineage: "01234567-89ab-cdef-0123-456789abcdef",
   resources: [
@@ -31,6 +32,7 @@ describe("Terraform state backup validation", () => {
     expect(manifest.sha256).toHaveLength(64);
     expect(manifest.integrityVerified).toBe(false);
     expect(manifest.inspection).toMatchObject({
+      formatVersion: "1.0",
       terraformVersion: "1.9.8",
       lineage: state.lineage,
       serial: 3,
