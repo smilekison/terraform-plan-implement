@@ -5,7 +5,8 @@ export type AgentJob = { id: string; workspaceId: string; action: string; mode?:
 export type AgentFile = { name: string; size: number };
 export type AgentAuditEvent = { id: string; type: string; workspaceId: string; summary: string; occurredAt: string; metadata?: Record<string, string | number | boolean> };
 export type AgentCapabilities = { workspaces: boolean; terraformFmt: boolean; init: boolean; validate: boolean; plan: boolean; inspectPlan: boolean; applyReviewedPlan: boolean; destroyPlan: boolean; applyDestroyWithSeparateApproval: boolean; cancellation: boolean; remoteExecution: boolean };
-export type AgentHealth = { status: string; service: string; version?: number; capabilities?: AgentCapabilities };\nexport type TerraformVersionResult = { installed: boolean; version: string | null; detail: string };
+export type AgentHealth = { status: string; service: string; version?: number; capabilities?: AgentCapabilities };
+export type TerraformVersionResult = { installed: boolean; version: string | null; detail: string };
 export class AgentError extends Error { constructor(message: string, readonly status?: number) { super(message); this.name = "AgentError"; } }
 
 export function createAgentClient(token: string) {
