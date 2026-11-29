@@ -43,11 +43,14 @@ const ACTIONS = [
  { id: "show-destroy", label: "terraform show -json (destroy)", detail: "Inspect the exact destroy plan" },
  { id: "apply-destroy", label: "terraform apply (destroy plan)", detail: "Apply only the explicitly approved destroy plan" }
 ];
-const workspaceId = "infrasim-default";
+const DEFAULT_WORKSPACE_ID = "infrasim-default";
+const WORKSPACE_ID_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/;
 type ActionId = "fmt" | "init" | "validate" | "plan" | "show" | "apply" | "destroy-plan" | "show-destroy" | "apply-destroy";
 
 export function TerraformExecutionPage() {
  const [token, setToken] = useState("");
+ const [workspaceId, setWorkspaceId] = useState(DEFAULT_WORKSPACE_ID);
+ const [workspaceInput, setWorkspaceInput] = useState(DEFAULT_WORKSPACE_ID);
  const [tokenInput, setTokenInput] = useState("");
  const [connected, setConnected] = useState(false);
  const [connecting, setConnecting] = useState(false);
@@ -73,17 +76,19 @@ export function TerraformExecutionPage() {
 
  const connect = useCallback(async (candidate: string) => {
   if (!candidate.trim()) { setError("Enter the bearer token printed when the local agent starts."); return; }
+  const selectedWorkspace = workspaceInput.trim();
+  if (!WORKSPACE_ID_PATTERN.test(selectedWorkspace)) { setError("Workspace ID must be 1–64 letters, numbers, underscores or hyphens, and begin with a letter or number."); return; }
   setConnecting(true); setError(""); setMessage("");
   try {
    const api = createAgentClient(candidate.trim());
    await api.health();
-   await api.createWorkspace(workspaceId);
-   const existingMain = await api.readFile(workspaceId, "main.tf");
+   await api.createWorkspace(selectedWorkspace);
+   const existingMain = await api.readFile(selectedWorkspace, "main.tf");
    if (existingMain) setSource(existingMain.content);
-   else await api.saveFile(workspaceId, "main.tf", source);
-   const list = await api.listFiles(workspaceId);
-   setToken(candidate.trim()); setTokenInput(candidate.trim()); setFiles(list.files); appendAuditEvent({type:"workspace.created",actor:"local-user",workspaceId,summary:"Connected local Terraform workspace"});
-   if (!existingMain) appendAuditEvent({type:"configuration.saved",actor:"local-user",workspaceId,summary:"Saved initial main.tf configuration"});
+   else await api.saveFile(selectedWorkspace, "main.tf", source);
+   const list = await api.listFiles(selectedWorkspace);
+   setWorkspaceId(selectedWorkspace); setToken(candidate.trim()); setTokenInput(candidate.trim()); setFiles(list.files); appendAuditEvent({type:"workspace.created",actor:"local-user",workspaceId:selectedWorkspace,summary:"Connected local Terraform workspace"});
+   if (!existingMain) appendAuditEvent({type:"configuration.saved",actor:"local-user",workspaceId:selectedWorkspace,summary:"Saved initial main.tf configuration"});
    setCompleted([]); setPlan(null); setPlanSha(""); setPlanMode("normal"); setPolicyResult(null); setJob(null); setApproval(false); setDestroyApproval(false); setDestroyConfirmOpen(false);
    setConnected(true); setMessage("Connected to the local Terraform agent. Workspace is ready.");
   } catch (reason) { setError(reason instanceof Error ? reason.message : "Connection failed"); setConnected(false); }
@@ -133,7 +138,8 @@ export function TerraformExecutionPage() {
        const parsed = JSON.parse(current.output) as Record<string, unknown>;
        setPlan(parsed);
        const changes = Array.isArray(parsed.resource_changes) ? parsed.resource_changes as Array<{address:string;type:string;change?:{actions?:string[];after?:unknown}}> : [];
-       const activePolicies = planMode === "destroy" ? policies.map(policy => policy.id === "deny-destroy" ? {...policy, enabled:false} : policy) : policies;
+       const inspectingDestroy = action === "show-destroy";
+       const activePolicies = inspectingDestroy ? policies.map(policy => policy.id === "deny-destroy" ? {...policy, enabled:false} : policy) : policies;
        setPolicyResult(evaluateTerraformPlan(changes.map(item=>({address:item.address,type:item.type,actions:item.change?.actions ?? [],after:item.change?.after})), activePolicies));
        setApproval(false);
       } catch { setError("Terraform show returned output that could not be parsed as JSON."); setPlan(null); }
@@ -162,11 +168,11 @@ export function TerraformExecutionPage() {
  const canApplyDestroy = !!plan && !!planSha && planMode === "destroy" && completed.includes("show-destroy") && !!policyResult?.allowed;
 
  return <div className="page">
-  <PageHeader eyebrow="Engineering / Terraform" title="Terraform execution" description="Run real Terraform commands through a localhost agent, inspect the saved plan, then approve an explicit apply." action={<span className="tag">Local execution · Preview</span>} />
+  <PageHeader eyebrow="Engineering / Terraform" title="Terraform execution" description="Run init, validate and plan in an isolated local workspace. Inspect the exact plan before any explicit apply." action={<span className="tag">Local execution · Preview</span>} />
   <div className="card" style={{ marginBottom: 15, borderColor: connected ? "#285b4c" : "#354052" }}>
    <div className="section-row"><div style={{ display: "flex", alignItems: "center", gap: 9 }}><span style={{ color: connected ? "#80e0c1" : "#8290a5" }}>{connected ? <Wifi size={18}/> : <WifiOff size={18}/>}</span><div><div className="card-title">Local execution agent</div><div className="card-sub">{connected ? "Agent authenticated · workspace in sync" : "Connect this browser to the agent running on your computer"}</div></div></div><span className="tag">{connected ? "Connected" : "Not connected"}</span></div>
    {!connected ? <div className="two-col" style={{ alignItems: "end" }}>
-    <div><label className="field-label" htmlFor="agent-token">Agent bearer token</label><input id="agent-token" className="field" type="password" autoComplete="off" value={tokenInput} onChange={e=>setTokenInput(e.target.value)} placeholder="Paste token printed by npm run agent"/><div className="card-sub" style={{ marginTop: 8 }}>The token stays in memory only; it is not saved to browser storage.</div></div>
+    <div><label className="field-label" htmlFor="workspace-id">Local workspace ID</label><input id="workspace-id" className="field" value={workspaceInput} maxLength={64} onChange={event=>setWorkspaceInput(event.target.value)} placeholder="my-infrastructure"/><div className="card-sub" style={{marginTop:6}}>Separate IDs keep local Terraform directories independent.</div><label className="field-label" htmlFor="agent-token" style={{marginTop:12}}>Agent bearer token</label><input id="agent-token" className="field" type="password" autoComplete="off" value={tokenInput} onChange={e=>setTokenInput(e.target.value)} placeholder="Paste token printed by npm run agent"/><div className="card-sub" style={{ marginTop: 8 }}>The token stays in memory only; it is not saved to browser storage.</div></div>
     <button className="btn btn-primary" disabled={connecting} onClick={()=>connect(tokenInput)}>{connecting ? <LoaderCircle size={14}/> : <Wifi size={14}/>} Connect agent</button>
    </div> : <div style={{display:"flex",gap:9,alignItems:"center",flexWrap:"wrap"}}><span className="tag">{AGENT_URL}</span><span className="card-sub">Workspace: {workspaceId}</span><button className="btn" onClick={()=>{setConnected(false);setToken("");setTokenInput("");setFiles([]);setJob(null);setPlan(null);setPlanSha("");setCompleted([]);setApproval(false);}}>Disconnect</button><button className="btn" onClick={save} disabled={busy}><Save size={13}/> Save configuration</button></div>}
    {!connected && <div className="card-sub" style={{ marginTop: 12, lineHeight: 1.7 }}>Start the agent in your repository terminal with <code>npm run agent</code>. For a hosted InfraSim domain, set <code>INFRASIM_AGENT_ORIGINS</code> on the local agent to include that exact site origin before connecting.</div>}
