@@ -67,7 +67,7 @@ export function TopologyEditorWorkspace(){
   setTopology(current=>({...current,
    resources:nodes.map(node=>{
     const previous=current.resources.find(resource=>resource.id===node.id);
-    return {...(previous??{}),id:node.id,name:node.data.label,kind:node.data.kind,region:node.data.region,status:node.data.status as ResourceStatus,cidr:node.data.cidr,x:node.position.x,y:node.position.y} as InfrastructureResource;
+    return {...(previous??{}),id:node.id,name:node.data.label,kind:node.data.kind,region:node.data.region,status:node.data.status as ResourceStatus,cidr:node.data.cidr,metadata:node.data.metadata,x:node.position.x,y:node.position.y} as InfrastructureResource;
    }),
    links:edges.map(edge=>({id:edge.id,source:edge.source,target:edge.target,protocol:typeof edge.label==="string"?edge.label:"TCP",port:edge.data?.port})),
    updatedAt:new Date().toISOString()
@@ -88,7 +88,7 @@ export function TopologyEditorWorkspace(){
  const addPreset=useCallback((preset:TopologyPreset)=>{
   const offsetY=nodes.length?Math.max(...nodes.map(node=>node.position.y))+360:0;
   const built=buildPreset(preset,projectId,0,offsetY);
-  const combined=appendTopologyResources(topology,built.resources,built.links);
+  const combined=appendTopologyResources(model,built.resources,built.links);
   setTopology(combined);
   setNodes(current=>[...current,...toNodes({...topology,resources:built.resources,links:[]})]);
   setEdges(current=>[...current,...toEdges({...topology,resources:[],links:built.links})]);
@@ -96,7 +96,7 @@ export function TopologyEditorWorkspace(){
   setFocusNodeIds(addedNodeIds);setFitVersion(version=>version+1);
   setSelected(addedNodeIds[0]??null);setSelectedEdgeId(null);
   setActivePreset(preset.id);setNotice(`${preset.name} inserted below your existing diagram. The new resources are focused and the first resource is open in the Inspector.`);
- },[nodes,projectId,topology,setNodes,setEdges]);
+ },[nodes,projectId,model,setTopology,setNodes,setEdges]);
 
  const connect=useCallback((connection:Connection)=>{
   setEdges(current=>addEdge({...connection,id:`link-${crypto.randomUUID()}`,label:"TCP",data:{port:undefined},animated:true},current));
