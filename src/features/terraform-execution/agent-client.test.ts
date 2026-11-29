@@ -27,6 +27,14 @@ it("sends destroy-specific approval separately", async () => {
 });
 
 
+
+ it("requests scoped job history with the selected workspace ID", async () => {
+  const fetchMock=vi.spyOn(globalThis,"fetch").mockResolvedValueOnce(new Response(JSON.stringify({jobs:[]}),{status:200}));
+  await createAgentClient("test-token").listJobs("workspace-history");
+  expect(fetchMock.mock.calls[0][0]).toBe(AGENT_URL+"/v1/jobs?workspaceId=workspace-history");
+  vi.restoreAllMocks();
+ });
+
 describe("Terraform job cancellation",()=>{
  it("sends an authenticated cancellation request for a running job",async()=>{
   const fetchMock=vi.spyOn(globalThis,"fetch").mockResolvedValueOnce(new Response(JSON.stringify({jobId:"a".repeat(24),status:"cancelling"}),{status:202}));
