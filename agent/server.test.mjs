@@ -471,7 +471,9 @@ test("workspace supports local Terraform variable files without exposing them in
  const read = await fetch(base + "/v1/workspaces/variables-workspace/files/terraform.tfvars", { headers });
  assert.match((await read.json()).content, /local-only-secret/);
  const variableFile = await readFile(join(root, "variables-workspace", "terraform.tfvars"), "utf8");
- assert.match(variableFile, /db_password/);\n const variableStat = await (await import("node:fs/promises")).stat(join(root, "variables-workspace", "terraform.tfvars"));\n assert.equal(variableStat.mode & 0o777, 0o600);
+ assert.match(variableFile, /db_password/);
+ const variableStat = await (await import("node:fs/promises")).stat(join(root, "variables-workspace", "terraform.tfvars"));
+ assert.equal(variableStat.mode & 0o777, 0o600);
  const rejected = await fetch(base + "/v1/workspaces/variables-workspace/files", { method: "POST", headers, body: JSON.stringify({ name: "terraform.tfstate", content: "{}" }) });
  assert.equal(rejected.status, 400);
  const hidden = await fetch(base + "/v1/workspaces/variables-workspace/files", { method: "POST", headers, body: JSON.stringify({ name: ".secrets.tfvars", content: "secret = true" }) });
