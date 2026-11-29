@@ -15,8 +15,8 @@ export function createAgentClient(token: string) {
   let response: Response;
   try { response = await fetch(AGENT_URL + path, { ...init, headers: { ...headers, ...(init.headers || {}) }, cache: "no-store", signal: init.signal ?? AbortSignal.timeout(10000) }); }
   catch (error) { throw new AgentError(error instanceof Error ? error.message : "Could not reach the local agent"); }
-  const body = await response.json().catch(() => ({})) as { error?: string };
-  if (!response.ok) throw new AgentError(body.error || `Agent request failed (${response.status})`, response.status);
+  const body = await response.json().catch(() => ({})) as { error?: string; detail?: string };
+  if (!response.ok) throw new AgentError(body.error || body.detail || `Agent request failed (${response.status})`, response.status);
   return body as T;
  }
  return {
