@@ -1,4 +1,4 @@
-export type AuditEventType="workspace.created"|"configuration.saved"|"terraform.init"|"terraform.validate"|"terraform.plan"|"terraform.plan_reviewed"|"terraform.apply"|"terraform.destroy"|"policy.updated"|"state.backup_exported"|"state.backup_verified";
+export type AuditEventType="workspace.created"|"configuration.saved"|"terraform.init"|"terraform.validate"|"terraform.plan"|"terraform.plan_reviewed"|"terraform.apply"|"terraform.destroy"|"policy.updated"|"state.backup_exported"|"state.backup_inspected"|"state.backup_verified";
 export interface AuditEvent{id:string;type:AuditEventType;occurredAt:string;actor:string;workspaceId:string;summary:string;metadata?:Record<string,string|number|boolean>;}
 export const AUDIT_STORAGE_KEY="infrasim-audit-events-v1";
 const MAX_EVENTS=2000;

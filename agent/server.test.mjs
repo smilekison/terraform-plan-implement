@@ -29,6 +29,9 @@ test("health is public; workspace APIs require bearer auth; only safe Terraform 
  const saved = await fetch(base + "/v1/workspaces/test-workspace/files", { method: "POST", headers, body: JSON.stringify({ name: "main.tf", content: 'terraform { required_version = ">= 1.5.0" }\n' }) });
  assert.equal(saved.status, 200);
  assert.equal((await readFile(join(root, "test-workspace", "main.tf"), "utf8")).includes("required_version"), true);
+ const read = await fetch(base + "/v1/workspaces/test-workspace/files/main.tf", { headers });
+ assert.equal(read.status, 200);
+ assert.equal((await read.json()).content.includes("required_version"), true);
  assert.equal((await fetch(base + "/v1/workspaces/test-workspace/files", { method: "POST", headers, body: JSON.stringify({ name: "../escape.tf", content: "x" }) })).status, 400);
  assert.equal((await fetch(base + "/v1/workspaces/test-workspace/files", { method: "POST", headers, body: JSON.stringify({ name: "terraform.tfvars", content: 'secret = "x"' }) })).status, 400);
 }));
