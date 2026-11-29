@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Check, Circle, CircleCheck, Copy, FileCode2, LoaderCircle, RefreshCw, Save, ShieldCheck, Terminal, Wifi, WifiOff } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { AGENT_URL, createAgentClient, type AgentFile, type AgentJob } from "./agent-client";
-import { evaluateTerraformPlan, type PlanPolicyResult } from "@core/governance/plan-policy";
+import { defaultPlanPolicies, evaluateTerraformPlan, type PlanPolicyResult } from "@core/governance/plan-policy";
 import { appendAuditEvent } from "@/lib/audit/audit-log";
 
 const STARTER = `terraform {
@@ -76,7 +76,7 @@ export function TerraformExecutionPage() {
    await api.createWorkspace(workspaceId);
    await api.saveFile(workspaceId, "main.tf", source);
    const list = await api.listFiles(workspaceId);
-   setToken(candidate.trim()); setTokenInput(candidate.trim()); setFiles(list.files);
+   setToken(candidate.trim()); setTokenInput(candidate.trim()); setFiles(list.files); appendAuditEvent({type:"workspace.created",actor:"local-user",workspaceId,summary:"Connected local Terraform workspace"}); appendAuditEvent({type:"configuration.saved",actor:"local-user",workspaceId,summary:"Saved initial main.tf configuration"});
    setCompleted([]); setPlan(null); setPlanSha(""); setPlanMode("normal"); setPolicyResult(null); setJob(null); setApproval(false); setDestroyApproval(false);
    setConnected(true); setMessage("Connected to the local Terraform agent. Workspace is ready.");
   } catch (reason) { setError(reason instanceof Error ? reason.message : "Connection failed"); setConnected(false); }
@@ -126,7 +126,8 @@ export function TerraformExecutionPage() {
        const parsed = JSON.parse(current.output) as Record<string, unknown>;
        setPlan(parsed);
        const changes = Array.isArray(parsed.resource_changes) ? parsed.resource_changes as Array<{address:string;type:string;change?:{actions?:string[];after?:unknown}}> : [];
-       setPolicyResult(evaluateTerraformPlan(changes.map(item=>({address:item.address,type:item.type,actions:item.change?.actions ?? [],after:item.change?.after}))));
+       const policies = planMode === "destroy" ? defaultPlanPolicies.map(policy => policy.id === "deny-destroy" ? {...policy, enabled:false} : policy) : defaultPlanPolicies;
+       setPolicyResult(evaluateTerraformPlan(changes.map(item=>({address:item.address,type:item.type,actions:item.change?.actions ?? [],after:item.change?.after})), policies));
        setApproval(false);
       } catch { setError("Terraform show returned output that could not be parsed as JSON."); setPlan(null); }
      }
@@ -135,7 +136,7 @@ export function TerraformExecutionPage() {
    };
    await poll();
   } catch (reason) { setBusy(false); setError(reason instanceof Error ? reason.message : "Could not start Terraform job"); }
- }, [client]);
+ }, [client, planMode]);
 
  const resources = Array.isArray(plan?.resource_changes) ? plan.resource_changes as Array<{address?:string;type?:string;change?:{actions?:string[]}}> : [];
  const counts = resources.reduce((acc, item) => {
@@ -187,7 +188,7 @@ export function TerraformExecutionPage() {
      {job && <div className="card-sub" style={{ marginTop: 8 }}>Job {job.id} · {job.status} · exit {job.exitCode ?? "running"}</div>}
     </section>
     {plan && <section className="card">
-     <div className="section-row"><div><div className="card-title">{planMode==="destroy"?"Reviewed destroy plan":"Reviewed execution plan"}</div><div className="card-sub">Resource actions parsed from the saved Terraform plan JSON</div></div><ShieldCheck color="#80e0c1"/></div>
+     <div className="section-row"><div><div className="card-title">{planMode==="destroy"?"Reviewed destroy plan":"Reviewed execution plan"}</div><div className="card-sub">Resource actions parsed from the saved Terraform plan JSON{planMode === "destroy" ? " · explicit destroy plan" : ""}</div></div><ShieldCheck color="#80e0c1"/></div>
      <div className="three-col">{[{label:"Add",value:counts.add},{label:"Change",value:counts.update},{label:"Destroy",value:counts.destroy}].map(x=><div key={x.label} className="card" style={{padding:12}}><div className="card-sub">{x.label}</div><div className="stat-value" style={{fontSize:22,marginTop:6}}>{x.value}</div></div>)}</div>
      {counts.replace > 0 && <div className="card-sub" style={{marginTop:10}}>Replacement actions: {counts.replace}</div>}
      <div style={{ marginTop: 13, display:"grid",gap:7 }}>{resources.slice(0,30).map((r,i)=><div key={r.address||i} style={{display:"flex",justifyContent:"space-between",gap:12,fontSize:10,borderBottom:"1px solid #202b3a",padding:"8px 0"}}><code>{r.address||r.type||"Resource"}</code><span className="tag">{(r.change?.actions||[]).join(" → ")}</span></div>)}</div>
@@ -195,6 +196,7 @@ export function TerraformExecutionPage() {
      {policyResult && <div style={{marginTop:14,padding:12,border:"1px solid "+(policyResult.allowed?"#285b4c":"#70423d"),borderRadius:9}}>
       <div className="mini-row"><strong style={{fontSize:11}}>Plan policy evaluation</strong><span className={policyResult.allowed?"status":"status warn"}>{policyResult.allowed?"Policy checks passed":"Apply blocked"}</span></div>
       <div className="card-sub">{policyResult.counts.critical} critical · {policyResult.counts.warning} warnings · {policyResult.counts.info} informational</div>
+      {planMode === "destroy" && <p className="card-sub">The delete-protection rule is not treated as a violation for an explicitly generated destroy plan. Other critical policy findings still block execution, and a separate destruction approval is required.</p>}
       {policyResult.findings.map(finding=><div key={finding.id} style={{padding:"9px 0",borderBottom:"1px solid #202b3a"}}>
        <div className="mini-row"><strong style={{fontSize:10}}>{finding.title}</strong><span className={finding.severity==="critical"?"status warn":"tag"}>{finding.severity}</span></div>
        <p className="card-sub">{finding.message}</p><p className="card-sub">Remediation: {finding.remediation}</p>
