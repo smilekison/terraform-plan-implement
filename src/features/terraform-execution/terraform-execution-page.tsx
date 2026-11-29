@@ -272,6 +272,47 @@ export function TerraformExecutionPage() {
  const canApply = !sourceDirty && !busy && !!plan && !!planSha && planMode === "normal" && completed.includes("show") && !!policyResult?.allowed;
  const canApplyDestroy = !sourceDirty && !busy && !!plan && !!planSha && planMode === "destroy" && completed.includes("show-destroy") && !!policyResult?.allowed;
 
+ const exportDiagnostics = useCallback(() => {
+  const bundle = {
+   product: "InfraSim",
+   exportedAt: new Date().toISOString(),
+   supportBundleVersion: 1,
+   privacy: {
+    included: ["app version metadata", "workspace ID", "agent capabilities", "job lifecycle metadata", "plan SHA-256 fingerprints"],
+    excluded: ["bearer tokens", "Terraform source files", "provider credentials", "environment variables", "plan JSON", "state files", "command output"],
+   },
+   execution: {
+    agentUrl: AGENT_URL,
+    connected,
+    workspaceId,
+    agentCapabilities,
+    workspaceRevision,
+    files: files.map(file => ({ name: file.name, size: file.size })),
+    recentJobs: recentJobs.map(item => ({
+     id: item.id,
+     action: item.action,
+     mode: item.mode ?? "normal",
+     status: item.status,
+     startedAt: item.startedAt,
+     finishedAt: item.finishedAt ?? null,
+     exitCode: item.exitCode,
+     planSha256: item.planSha256 ?? null,
+     hasOutputPreview: Boolean(item.outputPreview),
+    })),
+    currentOperation: busy ? { action: activeAction, running: true } : null,
+   },
+  };
+  const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = "infrasim-support-" + new Date().toISOString().replace(/[:.]/g, "-") + ".json";
+  anchor.click();
+  URL.revokeObjectURL(url);
+  appendAuditEvent({ type: "support.bundle_exported", actor: "local-user", workspaceId, summary: "Exported a privacy-filtered execution diagnostics bundle" });
+  setMessage("Privacy-filtered support bundle downloaded. Terraform source, credentials, plans, state and command output were excluded.");
+ }, [connected, workspaceId, agentCapabilities, workspaceRevision, files, recentJobs, busy, activeAction]);
+
  return <div className="page">
   <PageHeader eyebrow="Engineering / Terraform" title="Terraform execution" description="Build a Terraform workspace, run the real CLI locally, inspect every proposed change, then explicitly approve a saved plan." action={<span className="tag">Local execution · Preview</span>} />
   <div className="card" style={{ marginBottom: 15, borderColor: "#604b2e" }}>
@@ -326,7 +367,7 @@ export function TerraformExecutionPage() {
      <div className="card-sub" style={{ marginTop: 12, lineHeight: 1.6 }}>Editing configuration marks the editor as unsaved. Saving uses the last server revision; if another browser or process has changed the workspace, the save is rejected so changes are not silently overwritten. Every successful save invalidates the current plan and resets prerequisites. Apply always uses the exact saved plan artifact, not a fresh implicit plan.</div>
     </section>
     <section className="card">
-     <div className="section-row"><div><div className="card-title">Command output</div><div className="card-sub">Job output · refreshed once per second while running</div></div><div style={{display:"flex",gap:8,alignItems:"center"}}>{busy&&activeJobId&&<button className="btn" onClick={()=>void cancelActiveJob()}><AlertTriangle size={12}/> Cancel job</button>}<Terminal size={16} color="#80e0c1"/></div></div>
+     <div className="section-row"><div><div className="card-title">Command output</div><div className="card-sub">Job output · refreshed once per second while running</div></div><div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}}><button className="btn" onClick={exportDiagnostics}><Copy size={12}/> Export diagnostics</button>{busy&&activeJobId&&<button className="btn" onClick={()=>void cancelActiveJob()}><AlertTriangle size={12}/> Cancel job</button>}<Terminal size={16} color="#80e0c1"/></div></div>
      <div className="card-sub" style={{marginTop:9}}>Recent jobs in this workspace</div>
      {recentJobs.length ? <div className="mini-list">{recentJobs.slice(0,8).map(item=><button type="button" className="mini-row" key={item.id} aria-pressed={selectedJobId===item.id} onClick={()=>setSelectedJobId(item.id)} style={{textAlign:"left",background:selectedJobId===item.id?"#192b37":"transparent",border:selectedJobId===item.id?"1px solid #47766b":"1px solid transparent"}}><div style={{minWidth:0}}><div className="mini-main">{item.action} · <span className="mini-meta">{new Date(item.startedAt).toLocaleString()}</span></div><div className="mini-meta">Exit {item.exitCode ?? (item.status==="running"?"running":"—")} · {item.id.slice(0,12)}{item.planSha256?` · plan ${item.planSha256.slice(0,10)}`:""}</div><div className="mini-meta">{item.outputPreview ? "Output preview available" : item.status === "interrupted" || item.status === "unknown" ? "Recovered lifecycle metadata · output not retained" : "Output not retained in history"}</div></div><span className={item.status==="failed"?"status warn":item.status==="succeeded"?"status":"tag"}>{item.status}</span></button>)}</div> : <div className="empty" style={{marginTop:8}}>No previous jobs in this workspace.</div>}
      {selectedJobId && (()=>{const selected=recentJobs.find(item=>item.id===selectedJobId);return selected?<div className="card" style={{marginTop:10,padding:12,background:"#111c27"}}><div className="section-row"><div className="card-title">Selected run details</div><button className="btn" onClick={()=>setSelectedJobId(null)}>Clear</button></div><div className="two-col" style={{marginTop:8}}><div><div className="card-sub">Action / mode</div><div className="mini-main">{selected.action} · {selected.mode||"normal"}</div></div><div><div className="card-sub">Result</div><div className="mini-main">{selected.status} · exit {selected.exitCode??"—"}</div></div><div><div className="card-sub">Started</div><div className="mini-main">{new Date(selected.startedAt).toLocaleString()}</div></div><div><div className="card-sub">Finished</div><div className="mini-main">{selected.finishedAt?new Date(selected.finishedAt).toLocaleString():"Not finished"}</div></div></div>{selected.planSha256&&<><div className="card-sub" style={{marginTop:10}}>Saved plan SHA-256</div><code style={{fontSize:10,wordBreak:"break-all"}}>{selected.planSha256}</code></>}{!selected.outputPreview&&<div className="card-sub" style={{marginTop:10}}>This is recovered lifecycle metadata. Command output is intentionally not persisted across agent restarts.</div>}</div>:null})()}<pre aria-live="polite" style={{ background:"#080d14",border:"1px solid #253446",borderRadius:9,padding:13,minHeight:170,maxHeight:350,overflow:"auto",whiteSpace:"pre-wrap",wordBreak:"break-word",fontSize:10,lineHeight:1.6,color:"#b8c8da" }}>{job?.output || "No Terraform command has been run yet."}</pre>
