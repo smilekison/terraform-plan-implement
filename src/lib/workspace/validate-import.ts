@@ -12,12 +12,12 @@ export function validateWorkspaceImport(value:unknown):WorkspaceImportResult{
  if(!Array.isArray(raw.projects)||!raw.projects.every(item=>!!item&&typeof item==="object"&&typeof item.id==="string"&&typeof item.name==="string"&&["Development","Staging","Production"].includes(item.environment)))errors.push("Projects section is missing or invalid.");
  if(!Array.isArray(raw.environments)||!raw.environments.every(item=>!!item&&typeof item==="object"&&typeof item.id==="string"&&typeof item.name==="string"&&typeof item.region==="string"&&["production","staging","development","custom"].includes(item.kind)))errors.push("Environments section is missing or invalid.");
  if(!Array.isArray(raw.contexts)||!raw.contexts.every(item=>!!item&&typeof item==="object"&&typeof item.projectId==="string"&&typeof item.environmentId==="string"&&typeof item.topologyId==="string"))errors.push("Project contexts section is missing or invalid.");
- const rawTopologyEntries=Array.isArray(raw.topologies)?raw.topologies.map(item=>[item&&typeof item==="object"&&typeof item.id==="string"?(item.id as string).replace(/^topology-/,""):"",item] as const):Object.entries(raw.topologies&&typeof raw.topologies==="object"?raw.topologies as Record<string,unknown>:{});
+ const projectIds=Array.isArray(raw.projects)?raw.projects.map(item=>(item as {id:string}).id):[];
+ const rawTopologyEntries=Array.isArray(raw.topologies)?raw.topologies.map((item,index)=>[projectIds[index]??projectIds[0]??"",item] as const):Object.entries(raw.topologies&&typeof raw.topologies==="object"?raw.topologies as Record<string,unknown>:{});
  const topologies:Record<string,import("@core/domain").Topology>={};
  if(!rawTopologyEntries.length)errors.push("Topology models are missing.");
  for(const [projectId,item] of rawTopologyEntries){const checked=TopologySchema.safeParse(item);if(!projectId||!checked.success)errors.push("One or more project topology models are invalid.");else topologies[projectId]=checked.data;}
  if(!Array.isArray(raw.simulations)||!raw.simulations.every(item=>!!item&&typeof item==="object"&&typeof item.id==="string"&&typeof item.topologyId==="string"&&typeof item.startedAt==="string"&&!!item.summary&&typeof item.summary==="object"&&Array.isArray(item.events)&&Array.isArray(item.metrics)))errors.push("Simulation history section is invalid.");
- const projectIds=Array.isArray(raw.projects)?raw.projects.map(item=>(item as {id:string}).id):[];
  let scenarios:Record<string,Scenario[]>={};
  if(Array.isArray(raw.scenarios)&&raw.scenarios.every(isScenario)){scenarios=Object.fromEntries(projectIds.map(id=>[id,raw.scenarios as Scenario[]]));}
  else if(raw.scenarios&&typeof raw.scenarios==="object"&&!Array.isArray(raw.scenarios)){const candidate=raw.scenarios as Record<string,unknown>;if(Object.values(candidate).every(value=>Array.isArray(value)&&value.every(isScenario)))scenarios=candidate as Record<string,Scenario[]>;else errors.push("Project scenario libraries are invalid.");}
