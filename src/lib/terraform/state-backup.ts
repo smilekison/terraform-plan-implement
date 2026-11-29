@@ -46,12 +46,15 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function formatInstanceAddress(resourceAddress: string, instance: unknown): string {
-  if (!isRecord(instance)) return resourceAddress;
+function formatInstanceAddress(resourceAddress: string, instance: unknown, resourceIndex: number, instanceIndex: number): string {
+  if (!isRecord(instance)) {
+    throw new Error(`Terraform state resource at index ${resourceIndex} has a malformed instance at index ${instanceIndex}.`);
+  }
   const key = instance.index_key;
-  if (typeof key === "number" && Number.isInteger(key)) return resourceAddress + "[" + key + "]";
+  if (key === undefined || key === null) return resourceAddress;
+  if (typeof key === "number" && Number.isSafeInteger(key) && key >= 0) return resourceAddress + "[" + key + "]";
   if (typeof key === "string") return resourceAddress + "[" + JSON.stringify(key) + "]";
-  return resourceAddress;
+  throw new Error(`Terraform state resource at index ${resourceIndex} has an invalid instance index at index ${instanceIndex}.`);
 }
 
 function inspectState(value: unknown): StateInspection {
@@ -59,23 +62,51 @@ function inspectState(value: unknown): StateInspection {
     || !Number.isInteger(value.serial) || (value.serial as number) < 0 || !Array.isArray(value.resources)) {
     throw new Error("File does not match the Terraform state JSON structure.");
   }
+  if (value.lineage !== undefined && value.lineage !== null && typeof value.lineage !== "string") {
+    throw new Error("Terraform state lineage must be a string.");
+  }
+  if (value.terraform_version !== undefined && typeof value.terraform_version !== "string") {
+    throw new Error("Terraform state version metadata is malformed.");
+  }
 
+  const addresses = new Set<string>();
   const resources: StateResourceSummary[] = value.resources.map((resource, index) => {
-    if (!isRecord(resource) || typeof resource.type !== "string" || typeof resource.name !== "string") {
+    if (!isRecord(resource) || typeof resource.type !== "string" || !/^[A-Za-z0-9_]+$/.test(resource.type)
+      || typeof resource.name !== "string" || !/^[A-Za-z0-9_-]+$/.test(resource.name)) {
       throw new Error(`Terraform state resource at index ${index} is malformed.`);
     }
     const mode = typeof resource.mode === "string" ? resource.mode : "managed";
+    if (mode !== "managed" && mode !== "data") {
+      throw new Error(`Terraform state resource at index ${index} has an unsupported mode.`);
+    }
+    if (resource.module !== undefined && resource.module !== null
+      && (typeof resource.module !== "string" || !/^module(?:\.[A-Za-z0-9_-]+(?:\[[^\]]+\])?)*$/.test(resource.module))) {
+      throw new Error(`Terraform state resource at index ${index} has a malformed module address.`);
+    }
+    if (resource.provider !== undefined && typeof resource.provider !== "string") {
+      throw new Error(`Terraform state resource at index ${index} has malformed provider metadata.`);
+    }
+    if (!Array.isArray(resource.instances)) {
+      throw new Error(`Terraform state resource at index ${index} has a malformed instances list.`);
+    }
     const modulePrefix = typeof resource.module === "string" ? resource.module + "." : "";
     const provider = typeof resource.provider === "string" ? resource.provider : "unknown";
     const address = modulePrefix + (mode === "data" ? "data." : "") + resource.type + "." + resource.name;
-    const instanceList = Array.isArray(resource.instances) ? resource.instances : [];
+    if (addresses.has(address)) throw new Error(`Terraform state contains duplicate resource address ${address}.`);
+    addresses.add(address);
+    const instances = resource.instances.map((instance, instanceIndex) =>
+      formatInstanceAddress(address, instance, index, instanceIndex)
+    );
+    if (new Set(instances).size !== instances.length) {
+      throw new Error(`Terraform state resource at index ${index} contains duplicate instance addresses.`);
+    }
     return {
       address,
       mode,
       type: resource.type,
       provider,
-      instances: instanceList.length,
-      instanceAddresses: instanceList.map(instance => formatInstanceAddress(address, instance)),
+      instances: instances.length,
+      instanceAddresses: instances,
     };
   });
 

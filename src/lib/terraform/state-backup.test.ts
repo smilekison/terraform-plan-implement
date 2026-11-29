@@ -68,4 +68,17 @@ describe("Terraform state backup validation", () => {
     await expect(createStateManifest("credentials.json", bytes)).rejects.toThrow("filenames");
     await expect(createStateManifest("terraform.tfstate", new Uint8Array())).rejects.toThrow("between 1 byte");
   });
+
+  it("rejects malformed instance lists, unsafe indexes and duplicate addresses", async () => {
+    const malformedInstances = { ...state, resources: [{ mode: "managed", type: "aws_instance", name: "web", instances: null }] };
+    await expect(createStateManifest("terraform.tfstate", new TextEncoder().encode(JSON.stringify(malformedInstances)))).rejects.toThrow("instances list");
+    const invalidIndex = { ...state, resources: [{ mode: "managed", type: "aws_instance", name: "web", instances: [{ index_key: -1 }] }] };
+    await expect(createStateManifest("terraform.tfstate", new TextEncoder().encode(JSON.stringify(invalidIndex)))).rejects.toThrow("invalid instance index");
+    const duplicate = { ...state, resources: [
+      { mode: "managed", type: "aws_instance", name: "web", instances: [] },
+      { mode: "managed", type: "aws_instance", name: "web", instances: [] },
+    ] };
+    await expect(createStateManifest("terraform.tfstate", new TextEncoder().encode(JSON.stringify(duplicate)))).rejects.toThrow("duplicate resource address");
+  });
+
 });
