@@ -3,6 +3,9 @@ import { parseIPv4Cidr } from "../network/cidr";
 
 export interface TopologyIssue { severity:"error"|"warning"; code:string; message:string; resourceId?:string; }
 
+const allowedTargets:Record<string,readonly string[]>={internet:["gateway","firewall","load-balancer"],gateway:["vpc","subnet","firewall","load-balancer"],vpc:["subnet","gateway","firewall"],subnet:["gateway","firewall","load-balancer","compute"],firewall:["subnet","load-balancer","compute"],"load-balancer":["compute"],compute:["database","cache"],database:[],cache:[]};
+export function isTopologyConnectionCompatible(sourceKind:string,targetKind:string):boolean{return (allowedTargets[sourceKind]??[]).includes(targetKind);}
+
 export function validateTopology(topology:Topology):TopologyIssue[] {
  const issues:TopologyIssue[]=[];const ids=new Set<string>();const linkIds=new Set<string>();
  for(const resource of topology.resources){
@@ -28,6 +31,8 @@ export function validateTopology(topology:Topology):TopologyIssue[] {
   linkIds.add(link.id);
   if(!ids.has(link.source)||!ids.has(link.target))issues.push({severity:"error",code:"BROKEN_LINK",message:`Connection ${link.id} references a missing resource`});
   if(link.source===link.target)issues.push({severity:"error",code:"SELF_LINK",message:"A resource cannot connect to itself"});
+  const source=topology.resources.find(resource=>resource.id===link.source);const target=topology.resources.find(resource=>resource.id===link.target);
+  if(source&&target&&!isTopologyConnectionCompatible(source.kind,target.kind))issues.push({severity:"error",code:"INVALID_CONNECTION",message:`${source.name} (${source.kind}) should not connect directly to ${target.name} (${target.kind}). Check the network path and security boundaries.`,resourceId:link.id});
  }
  if(!topology.resources.some(r=>r.kind==="internet"))issues.push({severity:"warning",code:"NO_INGRESS",message:"No internet ingress resource is defined"});
  if(!topology.resources.some(r=>r.kind==="firewall"))issues.push({severity:"warning",code:"NO_FIREWALL",message:"No firewall or security boundary is modelled"});
