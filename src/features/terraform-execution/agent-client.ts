@@ -4,7 +4,8 @@ export const AGENT_URL = "http://127.0.0.1:4318";
 export type AgentJob = { id: string; workspaceId: string; action: string; status: "running" | "succeeded" | "failed"; startedAt: string; finishedAt?: string; output: string; exitCode: number | null; planSha256?: string };
 export type AgentFile = { name: string; size: number };
 export type AgentAuditEvent = { id: string; type: string; workspaceId: string; summary: string; occurredAt: string; metadata?: Record<string, string | number | boolean> };
-export type AgentHealth = { status: string; service: string; version?: number };
+export type AgentCapabilities = { workspaces: boolean; terraformFmt: boolean; init: boolean; validate: boolean; plan: boolean; inspectPlan: boolean; applyReviewedPlan: boolean; destroyPlan: boolean; applyDestroyWithSeparateApproval: boolean; cancellation: boolean; remoteExecution: boolean };
+export type AgentHealth = { status: string; service: string; version?: number; capabilities?: AgentCapabilities };
 export class AgentError extends Error { constructor(message: string, readonly status?: number) { super(message); this.name = "AgentError"; } }
 
 export function createAgentClient(token: string) {
