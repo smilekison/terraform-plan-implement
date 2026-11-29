@@ -73,6 +73,39 @@ const send = (res, status, data, origin) => {
  res.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...(origin ? { "access-control-allow-origin": origin, vary: "Origin" } : {}) });
  res.end(JSON.stringify(data));
 };
+async function getTerraformVersion() {
+ return await new Promise(resolveVersion => {
+  const child = spawn(process.env.TERRAFORM_BINARY || "terraform", ["version", "-json"], {
+   cwd: root,
+   env: process.env,
+   shell: false,
+   windowsHide: true,
+   stdio: ["ignore", "pipe", "ignore"],
+  });
+  let output = "";
+  let settled = false;
+  const finish = result => {
+   if (settled) return;
+   settled = true;
+   resolveVersion(result);
+  };
+  child.stdout.on("data", chunk => {
+   output = (output + chunk.toString()).slice(0, 16 * 1024);
+  });
+  child.once("error", () => finish({ installed: false, version: null, detail: "Terraform CLI could not be started. Install Terraform and ensure it is on the agent PATH." }));
+  child.once("close", code => {
+   if (code !== 0) return finish({ installed: false, version: null, detail: "Terraform version check failed. Confirm the configured binary and local installation." });
+   try {
+    const parsed = JSON.parse(output);
+    if (typeof parsed.terraform_version !== "string") throw new Error("Missing version");
+    finish({ installed: true, version: parsed.terraform_version, detail: "Terraform CLI is available to the local agent." });
+   } catch {
+    finish({ installed: false, version: null, detail: "Terraform CLI returned an unexpected version response." });
+   }
+  });
+ });
+}
+
 async function readBody(req, max = 16384) {
  let s = "";
  for await (const c of req) { s += c; if (Buffer.byteLength(s) > max) throw Error("Request body exceeds the allowed size"); }
@@ -203,6 +236,10 @@ const server = createServer(async (req, res) => {
  if (!equal(req.headers.authorization?.replace(/^Bearer\s+/i, ""), token)) return send(res, 401, { error: "Unauthorized" }, origin);
  try {
   const url = new URL(req.url || "/", "http://127.0.0.1");
+  if (req.method === "GET" && url.pathname === "/v1/terraform/version") {
+   const result = await getTerraformVersion();
+   return send(res, result.installed ? 200 : 503, result, origin);
+  }
   if (req.method === "POST" && url.pathname === "/v1/workspaces") {
    const body = await readBody(req);
    const created = !workspaces.has(body.workspaceId);
