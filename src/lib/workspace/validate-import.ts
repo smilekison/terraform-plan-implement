@@ -12,10 +12,17 @@ export function validateWorkspaceImport(value:unknown):WorkspaceImportResult{
  if(!Array.isArray(raw.projects)||!raw.projects.every(item=>!!item&&typeof item==="object"&&typeof item.id==="string"&&typeof item.name==="string"&&["Development","Staging","Production"].includes(item.environment)))errors.push("Projects section is missing or invalid.");
  if(!Array.isArray(raw.environments)||!raw.environments.every(item=>!!item&&typeof item==="object"&&typeof item.id==="string"&&typeof item.name==="string"&&typeof item.region==="string"&&["production","staging","development","custom"].includes(item.kind)))errors.push("Environments section is missing or invalid.");
  if(!Array.isArray(raw.contexts)||!raw.contexts.every(item=>!!item&&typeof item==="object"&&typeof item.projectId==="string"&&typeof item.environmentId==="string"&&typeof item.topologyId==="string"))errors.push("Project contexts section is missing or invalid.");
- if(!Array.isArray(raw.topologies)||raw.topologies.length===0||!raw.topologies.every(item=>TopologySchema.safeParse(item).success))errors.push("One or more topology models are invalid.");
+ const rawTopologyEntries=Array.isArray(raw.topologies)?raw.topologies.map(item=>[item&&typeof item==="object"&&typeof item.id==="string"?(item.id as string).replace(/^topology-/,""):"",item] as const):Object.entries(raw.topologies&&typeof raw.topologies==="object"?raw.topologies as Record<string,unknown>:{});
+ const topologies:Record<string,import("@core/domain").Topology>={};
+ if(!rawTopologyEntries.length)errors.push("Topology models are missing.");
+ for(const [projectId,item] of rawTopologyEntries){const checked=TopologySchema.safeParse(item);if(!projectId||!checked.success)errors.push("One or more project topology models are invalid.");else topologies[projectId]=checked.data;}
  if(!Array.isArray(raw.simulations)||!raw.simulations.every(item=>!!item&&typeof item==="object"&&typeof item.id==="string"&&typeof item.topologyId==="string"&&typeof item.startedAt==="string"&&!!item.summary&&typeof item.summary==="object"&&Array.isArray(item.events)&&Array.isArray(item.metrics)))errors.push("Simulation history section is invalid.");
- if(!Array.isArray(raw.scenarios)||!raw.scenarios.every(isScenario))errors.push("Scenario definitions are missing or invalid.");
+ const projectIds=Array.isArray(raw.projects)?raw.projects.map(item=>(item as {id:string}).id):[];
+ let scenarios:Record<string,Scenario[]>={};
+ if(Array.isArray(raw.scenarios)&&raw.scenarios.every(isScenario)){scenarios=Object.fromEntries(projectIds.map(id=>[id,raw.scenarios as Scenario[]]));}
+ else if(raw.scenarios&&typeof raw.scenarios==="object"&&!Array.isArray(raw.scenarios)){const candidate=raw.scenarios as Record<string,unknown>;if(Object.values(candidate).every(value=>Array.isArray(value)&&value.every(isScenario)))scenarios=candidate as Record<string,Scenario[]>;else errors.push("Project scenario libraries are invalid.");}
+ else errors.push("Scenario definitions are missing or invalid.");
  if(!isPreferences(raw.preferences))errors.push("Workspace preferences are missing or invalid.");
  if(errors.length)return {success:false,errors};
- return {success:true,data:{exportedAt:typeof raw.exportedAt==="string"?raw.exportedAt:new Date(0).toISOString(),schemaVersion:1,projects:raw.projects as Project[],environments:raw.environments as WorkspaceSnapshot["environments"],contexts:raw.contexts as WorkspaceSnapshot["contexts"],topologies:raw.topologies as WorkspaceSnapshot["topologies"],simulations:raw.simulations as WorkspaceSnapshot["simulations"],scenarios:raw.scenarios as Scenario[],preferences:raw.preferences as WorkspacePreferences}};
+ return {success:true,data:{exportedAt:typeof raw.exportedAt==="string"?raw.exportedAt:new Date(0).toISOString(),schemaVersion:1,projects:raw.projects as Project[],environments:raw.environments as WorkspaceSnapshot["environments"],contexts:raw.contexts as WorkspaceSnapshot["contexts"],topologies,simulations:raw.simulations as WorkspaceSnapshot["simulations"],scenarios,preferences:raw.preferences as WorkspacePreferences}};
 }
