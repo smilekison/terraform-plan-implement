@@ -415,3 +415,41 @@ test("Terraform CLI version endpoint is authenticated and returns only a safe ve
  assert.equal(Object.hasOwn(result, "path"), false);
  assert.equal(Object.hasOwn(result, "environment"), false);
 }));
+
+test("Terraform CLI version endpoint fails safely when the binary is unavailable", async () => {
+ const root = await mkdtemp(join(tmpdir(), "infrasim-agent-no-terraform-"));
+ const port = await allocatePort();
+ const child = spawn(process.execPath, ["agent/server.mjs"], {
+  env: {
+   ...process.env,
+   TERRAFORM_BINARY: join(root, "terraform-does-not-exist"),
+   INFRASIM_AGENT_PORT: String(port),
+   INFRASIM_AGENT_TOKEN: "test-token",
+   INFRASIM_AGENT_WORKSPACE_ROOT: root,
+  },
+  stdio: ["ignore", "ignore", "ignore"],
+ });
+ const exited = once(child, "exit");
+ const base = "http://127.0.0.1:" + port;
+ try {
+  const start = Date.now();
+  let healthy = false;
+  while (Date.now() - start < 5000) {
+   try { healthy = (await fetch(base + "/health")).ok; if (healthy) break; } catch {}
+   await new Promise(resolve => setTimeout(resolve, 30));
+  }
+  assert.equal(healthy, true);
+  const response = await fetch(base + "/v1/terraform/version", {
+   headers: { authorization: "Bearer test-token" },
+  });
+  assert.equal(response.status, 503);
+  const result = await response.json();
+  assert.equal(result.installed, false);
+  assert.equal(result.version, null);
+  assert.match(result.detail, /Install Terraform/i);
+ } finally {
+  if (child.exitCode === null && child.signalCode === null) child.kill("SIGTERM");
+  await exited.catch(() => {});
+  await rm(root, { recursive: true, force: true });
+ }
+});
