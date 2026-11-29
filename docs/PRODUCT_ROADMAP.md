@@ -6,7 +6,9 @@ This plan is forward-looking; roadmap items are not current features until imple
 
 A canonical infrastructure model should power the topology editor, Terraform plan review, reachability checks, network-policy decisions, subnet plans, cost assumptions, drift comparisons and failure scenarios. Every finding should identify what happened, why it matters, the affected resources and a recommended next step.
 
-## Stage 1 — Local engineering studio
+## Stage 1 — Local engineering studio (implemented baseline)
+
+The modular Next.js feature structure, topology studio, deterministic scenarios/simulation, project-keyed browser storage, import review, governance heuristics, state backup inspection, local Terraform execution page, local agent job lifecycle, exact-plan SHA checks, separate destroy workflow, and local audit views exist. This is a developer-preview baseline, not a production infrastructure control plane.
 - Guided onboarding and reusable feature architecture.
 - Import review with validation and source provenance.
 - Shared topology model across visualisation, network tools and simulations.
