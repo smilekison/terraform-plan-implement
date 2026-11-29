@@ -13,6 +13,7 @@ const jobs = new Map();
 const workspaces = new Map();
 const plans = new Map();
 const workspaceState = new Map();
+const workspaceSaveQueues = new Map();
 const auditDir = join(root, ".agent-data");
 const auditFile = join(auditDir, "audit.jsonl");
 const AUDIT_LIMIT = 2000;
@@ -65,6 +66,18 @@ async function getWorkspace(id) {
  workspaces.set(id, actual);
  if (!workspaceState.has(id)) workspaceState.set(id, { revision: 0, init: false, validate: false });
  return actual;
+}
+async function withWorkspaceSaveLock(workspaceId, operation) {
+ const previous = workspaceSaveQueues.get(workspaceId) || Promise.resolve();
+ let release;
+ const current = new Promise(resolve => { release = resolve; });
+ workspaceSaveQueues.set(workspaceId, current);
+ await previous;
+ try { return await operation(); }
+ finally {
+  release();
+  if (workspaceSaveQueues.get(workspaceId) === current) workspaceSaveQueues.delete(workspaceId);
+ }
 }
 async function listFiles(id) {
  const cwd = await getWorkspace(id);
@@ -201,6 +214,7 @@ const server = createServer(async (req, res) => {
   }
   if (fileMatch && req.method === "POST") {
    const body = await readBody(req, 1024 * 1024 + 2048);
+   return await withWorkspaceSaveLock(fileMatch[1], async () => {
    if (!fileOk(body.name) || typeof body.content !== "string") return send(res, 400, { error: "Only named UTF-8 .tf files are accepted" }, origin);
    if (Buffer.byteLength(body.content, "utf8") > 1024 * 1024) return send(res, 413, { error: "Terraform file exceeds 1 MB" }, origin);
    if (body.content.includes("\u0000")) return send(res, 400, { error: "Binary content is not allowed" }, origin);
@@ -220,6 +234,7 @@ const server = createServer(async (req, res) => {
    state.revision += 1; state.init = false; state.validate = false;
    plans.delete(fileMatch[1]);
    return send(res, 200, { saved: true, revision: state.revision, file: { name: body.name, size: Buffer.byteLength(body.content, "utf8") }, files: await listFiles(fileMatch[1]) }, origin);
+   });
   }
   if (req.method === "POST" && url.pathname === "/v1/jobs") {
    const body = await readBody(req);

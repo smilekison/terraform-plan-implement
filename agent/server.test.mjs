@@ -242,3 +242,25 @@ test("agent audit records terminal job success and failure metadata without comm
  assert.equal(completed.metadata.exitCode, 0);
  assert.equal(JSON.stringify(events).includes("No command output should be logged"), false);
 }));
+
+test("concurrent writes using one workspace revision serialize and reject the stale writer", async () => withAgent(async ({ base, headers }) => {
+ await fetch(base + "/v1/workspaces", { method: "POST", headers, body: JSON.stringify({ workspaceId: "concurrent-save" }) });
+ const firstRead = await (await fetch(base + "/v1/workspaces/concurrent-save/files/main.tf", { headers })).json().catch(() => null);
+ assert.equal(firstRead, null);
+ const create = await fetch(base + "/v1/workspaces/concurrent-save/files", {
+  method: "POST", headers,
+  body: JSON.stringify({ name: "main.tf", content: 'resource "null_resource" "initial" {}', expectedRevision: 0 })
+ });
+ assert.equal(create.status, 200);
+ const revision = (await create.json()).revision;
+ const bodyA = { name: "main.tf", content: 'resource "null_resource" "winner_a" {}', expectedRevision: revision };
+ const bodyB = { name: "main.tf", content: 'resource "null_resource" "winner_b" {}', expectedRevision: revision };
+ const responses = await Promise.all([
+  fetch(base + "/v1/workspaces/concurrent-save/files", { method: "POST", headers, body: JSON.stringify(bodyA) }),
+  fetch(base + "/v1/workspaces/concurrent-save/files", { method: "POST", headers, body: JSON.stringify(bodyB) })
+ ]);
+ const statuses = responses.map(response => response.status).sort();
+ assert.deepEqual(statuses, [200, 409]);
+ const final = await (await fetch(base + "/v1/workspaces/concurrent-save/files/main.tf", { headers })).json();
+ assert.match(final.content, /winner_[ab]/);
+}));
