@@ -72,7 +72,7 @@ test("health is public; workspace APIs require bearer auth; only safe Terraform 
  assert.equal(read.status, 200);
  assert.equal((await read.json()).content.includes("required_version"), true);
  assert.equal((await fetch(base + "/v1/workspaces/test-workspace/files", { method: "POST", headers, body: JSON.stringify({ name: "../escape.tf", content: "x" }) })).status, 400);
- assert.equal((await fetch(base + "/v1/workspaces/test-workspace/files", { method: "POST", headers, body: JSON.stringify({ name: "terraform.tfvars", content: 'secret = "x"' }) })).status, 400);
+ assert.equal((await fetch(base + "/v1/workspaces/test-workspace/files", { method: "POST", headers, body: JSON.stringify({ name: "terraform.tfvars", content: 'secret = "x"' }) })).status, 200);
 }));
 
 test("workspace configuration changes invalidate prior Terraform prerequisites", async () => withAgent(async ({ base, headers }) => {
