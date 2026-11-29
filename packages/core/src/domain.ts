@@ -7,4 +7,4 @@ export type ScenarioAction = "fail-resource"|"degrade-resource"|"increase-latenc
 export interface Scenario { id:string; name:string; description:string; category:"resilience"|"network"|"performance"|"security"; durationSeconds:number; enabled:boolean; action?:ScenarioAction; targetResourceId?:string; }
 export interface SimulationEvent { id:string; timestamp:number; type:"info"|"success"|"warning"|"error"; title:string; detail:string; resourceId?:string; }
 export interface SimulationMetric { time:string; requests:number; latency:number; cpu:number; memory:number; }
-export interface SimulationResult { id:string; topologyId:string; status:"completed"|"failed"|"running"; startedAt:string; durationMs:number; events:SimulationEvent[]; metrics:SimulationMetric[]; summary:{checks:number;passed:number;warnings:number;failed:number}; }
+export interface SimulationResult { id:string; topologyId:string; projectId?:string; environmentId?:string; scenarioId?:string; status:"completed"|"failed"|"running"; startedAt:string; durationMs:number; events:SimulationEvent[]; metrics:SimulationMetric[]; summary:{checks:number;passed:number;warnings:number;failed:number}; }
