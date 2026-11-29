@@ -37,8 +37,8 @@ describe("Terraform job cancellation",()=>{
  });
 });
 
-test("AgentError retains conflict response status for cancel reconciliation", () => {
- const error = new (requireAgentError())("Only a running job can be cancelled", 409);
- assert.equal(error.status, 409);
- assert.equal(error.name, "AgentError");
+it("retains an HTTP 409 status for cancellation race reconciliation", () => {
+ const error = new AgentError("Only a running job can be cancelled", 409);
+ expect(error.status).toBe(409);
+ expect(error.name).toBe("AgentError");
 });
