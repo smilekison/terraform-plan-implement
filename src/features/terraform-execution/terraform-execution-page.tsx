@@ -12,7 +12,7 @@ import {
   DEFAULT_WORKSPACE_ID,
   STARTER_CONFIGURATION,
   WORKSPACE_ID_PATTERN,
-  type TerraformTerraformActionId,
+  type TerraformActionId,
   type TerraformPlanMode,
 } from "./model";
 import {
@@ -57,7 +57,7 @@ export function TerraformExecutionPage() {
  const [approval, setApproval] = useState(false);
  const [destroyApproval, setDestroyApproval] = useState(false);
  const [destroyConfirmOpen, setDestroyConfirmOpen] = useState(false);
- const [activeAction, setActiveAction] = useState<ActionId>("init");
+ const [activeAction, setActiveAction] = useState<TerraformActionId>("init");
  const [completed, setCompleted] = useState<ActionId[]>([]);
  const pollRef = useRef<ReturnType<typeof setTimeout> | null>(null);
  const client = useMemo(() => token ? createAgentClient(token) : null, [token]);
@@ -97,7 +97,7 @@ export function TerraformExecutionPage() {
    await api.createWorkspace(selectedWorkspace);
    const existingMain = await api.readFile(selectedWorkspace, "main.tf");
    if (existingMain) { setSource(existingMain.content); setWorkspaceRevision(existingMain.revision); setSourceDirty(false); }
-   else { const initial = await api.saveFile(selectedWorkspace, "main.tf", source, 0); setSource(initial ? initial.file.name === "main.tf" ? source : STARTER : source); setWorkspaceRevision(initial.revision); setSourceDirty(false); }
+   else { const initial = await api.saveFile(selectedWorkspace, "main.tf", source, 0); setSource(initial ? initial.file.name === "main.tf" ? source : STARTER_CONFIGURATION : source); setWorkspaceRevision(initial.revision); setSourceDirty(false); }
    setActiveFile("main.tf");
    const list = await api.listFiles(selectedWorkspace);
    setWorkspaceRevision(list.revision);
@@ -189,7 +189,7 @@ export function TerraformExecutionPage() {
   finally { setBusy(false); }
  }, [client, newFileName, files, sourceDirty, activeFile, workspaceId, workspaceRevision, invalidatePlan]);
 
- const runAction = useCallback(async (action: ActionId, sha?: string, approved?: boolean, destroyApproved?: boolean) => {
+ const runAction = useCallback(async (action: TerraformActionId, sha?: string, approved?: boolean, destroyApproved?: boolean) => {
   if (!client) return;
   if (pollRef.current) clearTimeout(pollRef.current);
   setBusy(true); setError(""); setMessage(""); setActiveAction(action);
@@ -205,11 +205,11 @@ export function TerraformExecutionPage() {
      if (current.status === "cancelled") { setMessage(`${action} was cancelled. Review the partial output before retrying.`); setCompleted(previous => previous.filter(step => step !== action)); return; }
      if (current.status === "failed") { setError(`${action} failed (exit ${current.exitCode ?? "unknown"}). Review the command output below and rerun after correcting the issue.`); setCompleted(previous => previous.filter(step => step !== action)); return; }
      setCompleted(previous => {
-      const order: ActionId[] = ["fmt","init","validate","plan","show","apply","destroy-plan","show-destroy","apply-destroy"];
+      const order: TerraformActionId[] = ["fmt","init","validate","plan","show","apply","destroy-plan","show-destroy","apply-destroy"];
       return Array.from(new Set([...previous.filter(step => order.indexOf(step) < order.indexOf(action)), action]));
      });
      setMessage(`${action} completed successfully.`);
-     const auditTypes: Partial<Record<ActionId, "terraform.init"|"terraform.validate"|"terraform.plan"|"terraform.plan_reviewed"|"terraform.apply"|"terraform.destroy">> = {init:"terraform.init",validate:"terraform.validate",plan:"terraform.plan",show:"terraform.plan_reviewed","show-destroy":"terraform.plan_reviewed",apply:"terraform.apply","apply-destroy":"terraform.destroy"};
+     const auditTypes: Partial<Record<TerraformActionId, "terraform.init"|"terraform.validate"|"terraform.plan"|"terraform.plan_reviewed"|"terraform.apply"|"terraform.destroy">> = {init:"terraform.init",validate:"terraform.validate",plan:"terraform.plan",show:"terraform.plan_reviewed","show-destroy":"terraform.plan_reviewed",apply:"terraform.apply","apply-destroy":"terraform.destroy"};
      const auditType = auditTypes[action];
      if (auditType) appendAuditEvent({type:auditType,actor:"local-user",workspaceId,summary:`Terraform ${action} completed`,metadata:current.planSha256?{planSha256:current.planSha256}:undefined});
      if ((action === "plan" || action === "destroy-plan") && current.planSha256) {
