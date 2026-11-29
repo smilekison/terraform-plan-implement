@@ -79,7 +79,7 @@ export function DashboardPage() {
 
       <div style={{ marginTop: 24 }}>
         <div className="section-row">
-          <div><div className="card-title">Quick actions</div><div className="card-sub">Work with this project's infrastructure model</div></div>
+          <div><div className="card-title">Quick actions</div><div className="card-sub">Work with this project&apos;s infrastructure model</div></div>
           <Link href="/projects" className="muted" style={{ fontSize: 10 }}>All projects →</Link>
         </div>
         <div className="quick-grid">
@@ -95,7 +95,7 @@ export function DashboardPage() {
           <div className="section-row"><div><div className="card-title">Recent simulation runs</div><div className="card-sub">Actual activity for this project</div></div><Link href="/simulations" className="muted" style={{ fontSize: 10 }}>View all →</Link></div>
           {history.length ? <div className="mini-list">{history.slice(0, 5).map((run) => (
             <div className="mini-row" key={run.id}><div><div className="mini-main">{run.id}</div><div className="mini-meta">{new Date(run.startedAt).toLocaleString()} · {run.summary.checks} checks</div></div><span className={run.status === "failed" ? "status warn" : "status"}>{run.status}</span></div>
-          ))}</div> : <div className="empty">Your simulation history will appear here after this project's first run.</div>}
+          ))}</div> : <div className="empty">Your simulation history will appear here after this project&apos;s first run.</div>}
         </section>
         <section className="card">
           <div className="section-row"><div><div className="card-title">Scenario library</div><div className="card-sub">{scenarios.length} built-in profiles available</div></div><Link href="/scenarios" className="muted" style={{ fontSize: 10 }}>Browse →</Link></div>
