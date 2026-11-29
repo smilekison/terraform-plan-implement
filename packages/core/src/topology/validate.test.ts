@@ -27,13 +27,15 @@ describe("topology integrity validation",()=>{
   const resources=[
    {id:"internet",name:"Internet",kind:"internet" as const,region:"eu-west-1",status:"healthy" as const,x:0,y:0},
    {id:"gateway",name:"Gateway",kind:"gateway" as const,region:"eu-west-1",status:"healthy" as const,x:100,y:0},
-   {id:"app",name:"App",kind:"compute" as const,region:"eu-west-1",status:"healthy" as const,x:200,y:0},
-   {id:"db",name:"Database",kind:"database" as const,region:"eu-west-1",status:"healthy" as const,x:300,y:0}
+   {id:"firewall",name:"Firewall",kind:"firewall" as const,region:"eu-west-1",status:"healthy" as const,x:180,y:0},
+   {id:"app",name:"App",kind:"compute" as const,region:"eu-west-1",status:"healthy" as const,x:260,y:0},
+   {id:"db",name:"Database",kind:"database" as const,region:"eu-west-1",status:"healthy" as const,x:360,y:0}
   ];
   const topology={...demoTopology,resources,links:[
    {id:"l1",source:"internet",target:"gateway",protocol:"HTTPS"},
-   {id:"l2",source:"gateway",target:"app",protocol:"TCP"},
-   {id:"l3",source:"app",target:"db",protocol:"TCP"}
+   {id:"l2",source:"gateway",target:"firewall",protocol:"TCP"},
+   {id:"l3",source:"firewall",target:"app",protocol:"TCP"},
+   {id:"l4",source:"app",target:"db",protocol:"TCP"}
   ]};
   expect(validateTopology(topology).some(issue=>issue.code==="INVALID_CONNECTION")).toBe(false);
  });
