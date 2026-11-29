@@ -51,12 +51,15 @@ describe("Terraform execution components", () => {
       onSave: vi.fn(),
       onNewFileNameChange: vi.fn(),
       onAddFile: vi.fn(),
+      generatedBundleAvailable: false,
+      generatedBundleStale: false,
+      onImportGeneratedBundle: vi.fn(),
     }));
 
     expect(html).toContain("Unsaved edits");
     expect(html).toContain('aria-label="Terraform main.tf editor"');
     expect(html).toContain("Refresh workspace");
-    expect(html).toContain("Add .tf file");
+    expect(html).toContain("Add Terraform file");
   });
 
   it("keeps downstream Terraform operations disabled until prerequisites are met", () => {

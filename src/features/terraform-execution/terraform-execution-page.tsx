@@ -221,7 +221,7 @@ export function TerraformExecutionPage() {
    setFiles(refreshed.files);setWorkspaceRevision(refreshed.revision);
    if(mainFile){setActiveFile("main.tf");setSource(mainFile.content);setSourceDirty(false);}
    invalidatePlan();
-   appendAuditEvent({type:"configuration.saved",actor:"local-user",workspaceId,summary:"Imported topology-generated AWS Terraform bundle",metadata:{projectId,files:generatedFiles.map(file=>file.name)}});
+   appendAuditEvent({type:"configuration.saved",actor:"local-user",workspaceId,summary:"Imported topology-generated AWS Terraform bundle",metadata:{projectId,fileCount:generatedFiles.length,filenames:generatedFiles.map(file=>file.name).join(", ")}});
    setMessage("Imported "+generatedFiles.length+" generated Terraform files from "+generatedBundle.topologyName+". Review variables and security assumptions, then run fmt/init/validate before planning.");
   }catch(reason){
    try{const refreshed=await client.listFiles(workspaceId);setFiles(refreshed.files);setWorkspaceRevision(refreshed.revision);}catch{}
