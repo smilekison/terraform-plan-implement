@@ -20,22 +20,43 @@ async function allocatePort() {
  return port;
 }
 
+async function reservePort() {
+ const probe = createNetServer();
+ await new Promise((resolve, reject) => {
+  probe.once("error", reject);
+  probe.listen(0, "127.0.0.1", resolve);
+ });
+ const address = probe.address();
+ if (!address || typeof address === "string") throw new Error("Could not allocate a local test port");
+ const port = address.port;
+ await new Promise((resolve, reject) => probe.close(error => error ? reject(error) : resolve()));
+ return port;
+}
 async function withAgent(run, delayMs = 0) {
  const root = await mkdtemp(join(tmpdir(), "infrasim-agent-"));
  const port = await allocatePort();
  const mockTerraform = join(root, "mock-terraform");
- await writeFile(mockTerraform, '#!/usr/bin/env node\nimport fs from "node:fs";\nconst args=process.argv.slice(2);\nif(args[0]==="init" && Number(process.env.MOCK_TERRAFORM_DELAY_MS)>0) await new Promise(r=>setTimeout(r,Number(process.env.MOCK_TERRAFORM_DELAY_MS)));\nif(args[0]==="plan"){const out=args.find(arg=>arg.startsWith("-out="));if(out){fs.mkdirSync(".infrasim",{recursive:true});fs.writeFileSync(out.slice(5),"mock-binary-plan");}process.exit(2);}\nif(args[0]==="show"){process.stdout.write(JSON.stringify({format_version:"1.2",resource_changes:[]}));process.exit(0);}\nprocess.exit(0);\n', { mode: 0o700 });
+ await writeFile(mockTerraform, '#!/usr/bin/env node\nimport fs from "node:fs";\nconst args=process.argv.slice(2);\nif(args[0]==="init" && process.env.INFRASIM_AGENT_WORKSPACE_ROOT && process.cwd().endsWith("cancel-running") && Number(process.env.MOCK_TERRAFORM_DELAY_MS)>0) await new Promise(r=>setTimeout(r,Number(process.env.MOCK_TERRAFORM_DELAY_MS)));\nif(args[0]==="plan"){const out=args.find(arg=>arg.startsWith("-out="));if(out){fs.mkdirSync(".infrasim",{recursive:true});fs.writeFileSync(out.slice(5),"mock-binary-plan");}process.exit(2);}\nif(args[0]==="show"){process.stdout.write(JSON.stringify({format_version:"1.2",resource_changes:[]}));process.exit(0);}\nprocess.exit(0);\n', { mode: 0o700 });
  await chmod(mockTerraform, 0o700);
  const child = spawn(process.execPath, ["agent/server.mjs"], { env: { ...process.env, TERRAFORM_BINARY: mockTerraform, INFRASIM_AGENT_PORT: String(port), INFRASIM_AGENT_TOKEN: "test-token", INFRASIM_AGENT_WORKSPACE_ROOT: root, MOCK_TERRAFORM_DELAY_MS: String(delayMs) }, stdio: ["ignore", "pipe", "pipe"] });
  const exited = once(child, "exit");
- let stderr = "";
+ let stderr = "", stdout = "";
  child.stderr.on("data", chunk => { stderr = (stderr + chunk.toString()).slice(-4000); });
+ child.stdout.on("data", chunk => { stdout = (stdout + chunk.toString()).slice(-4000); });
  const base = "http://127.0.0.1:" + port;
  try {
   const start = Date.now(); let response;
   while (Date.now() - start < 5000) { try { response = await fetch(base + "/health"); if (response.ok) break; } catch {} if (child.exitCode !== null) break; await new Promise(r => setTimeout(r, 50)); }
-  assert.ok(response?.ok, "Agent failed to start: " + (stderr || "no health response"));
-  return await run({ base, root, headers: { authorization: "Bearer test-token", "content-type": "application/json" } });
+  assert.ok(response?.ok, `Agent failed to start on ${port} (exit ${child.exitCode ?? "running"}): ${stderr || stdout || "no health response"}`);
+  try {
+   return await run({ base, root, headers: { authorization: "Bearer test-token", "content-type": "application/json" } });
+  } catch (error) {
+   if (child.exitCode !== null || child.signalCode !== null) {
+    const details = `\nAgent process exited (code=${child.exitCode}, signal=${child.signalCode}). stdout: ${stdout}\nstderr: ${stderr}`;
+    if (error instanceof Error) error.message += details;
+   }
+   throw error;
+  }
  } finally {
   if (child.exitCode === null && child.signalCode === null) child.kill("SIGTERM");
   await exited.catch(() => {});
@@ -305,5 +326,48 @@ test("cancellation terminates an active Terraform process and marks its job canc
  assert.equal(result.status, "cancelled");
  const again = await fetch(base + "/v1/jobs/" + jobId + "/cancel", { method: "POST", headers });
  assert.equal(again.status, 409);
-}, 2500));
+}, 1200));
 
+
+test("job history is reconstructed from persistent local audit after an agent restart", async () => {
+ const root = await mkdtemp(join(tmpdir(), "infrasim-agent-restart-"));
+ const port = await reservePort();
+ const mockTerraform = join(root, "mock-terraform");
+ await writeFile(mockTerraform, '#!/usr/bin/env node\\nprocess.exit(0);\\n', { mode: 0o700 });
+ await chmod(mockTerraform, 0o700);
+ async function launch() {
+  const child = spawn(process.execPath, ["agent/server.mjs"], { env: { ...process.env, TERRAFORM_BINARY: mockTerraform, INFRASIM_AGENT_PORT: String(port), INFRASIM_AGENT_TOKEN: "restart-token", INFRASIM_AGENT_WORKSPACE_ROOT: root }, stdio: ["ignore","pipe","pipe"] });
+  const exited = once(child, "exit");
+  let stdout = "", stderr = "";
+  child.stdout.on("data", chunk => { stdout = (stdout+chunk.toString()).slice(-2000); });
+  child.stderr.on("data", chunk => { stderr = (stderr+chunk.toString()).slice(-2000); });
+  const base = "http://127.0.0.1:"+port;
+  const start=Date.now();let healthy=false;
+  while(Date.now()-start<5000){try{const response=await fetch(base+"/health");healthy=response.ok;if(healthy)break;}catch{} if(child.exitCode!==null)break;await new Promise(r=>setTimeout(r,30));}
+  assert.equal(healthy,true,stderr||stdout||"agent not healthy");
+  return {child,exited,base,stdout:()=>stdout,stderr:()=>stderr};
+ }
+ const headers={authorization:"Bearer restart-token","content-type":"application/json"};
+ let first;
+ try {
+  first=await launch();
+  await fetch(first.base+"/v1/workspaces",{method:"POST",headers,body:JSON.stringify({workspaceId:"persist-history"})});
+  const started=await fetch(first.base+"/v1/jobs",{method:"POST",headers,body:JSON.stringify({workspaceId:"persist-history",action:"init"})});
+  assert.equal(started.status,202);
+  const {jobId}=await started.json();
+  let current;
+  for(let i=0;i<80;i++){current=await(await fetch(first.base+"/v1/jobs/"+jobId,{headers})).json();if(current.status!=="running")break;await new Promise(r=>setTimeout(r,20));}
+  assert.equal(current.status,"succeeded");
+  first.child.kill("SIGTERM");await first.exited;
+  const second=await launch();
+  try {
+   await fetch(second.base+"/v1/workspaces",{method:"POST",headers,body:JSON.stringify({workspaceId:"persist-history"})});
+   const history=await(await fetch(second.base+"/v1/jobs?workspaceId=persist-history",{headers})).json();
+   assert.equal(history.jobs.some(item=>item.id===jobId&&item.status==="succeeded"),true);
+   assert.equal(Object.hasOwn(history.jobs.find(item=>item.id===jobId)||{},"output"),false);
+  } finally {second.child.kill("SIGTERM");await second.exited;}
+ } finally {
+  if(first && first.child.exitCode===null && first.child.signalCode===null){first.child.kill("SIGTERM");await first.exited;}
+  await rm(root,{recursive:true,force:true});
+ }
+});

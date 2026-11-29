@@ -163,7 +163,7 @@ function startJob(workspaceId, action) {
    job.status = "failed";
    append("\nWorkspace configuration changed while the job was running; result was not approved.");
   }
-  void recordEvent(finalType, workspaceId, `Terraform ${action} ${job.status}`, { jobId: id, action, mode: job.mode, exitCode: job.exitCode ?? -1, ...(signal ? { signal } : {}), ...(job.cancelRequested ? { cancelled: true } : {}), ...(job.planSha256 ? { planSha256: job.planSha256 } : {}) }).catch(() => {});
+  const finalType = job.status === "cancelled" ? "terraform.job_cancelled" : job.status === "succeeded" ? "terraform.job_succeeded" : "terraform.job_failed";
   void recordEvent(finalType, workspaceId, `Terraform ${action} ${job.status}`, { jobId: id, action, mode: job.mode, exitCode: job.exitCode ?? -1, ...(signal ? { signal } : {}), ...(job.cancelRequested ? { cancelled: true } : {}), ...(job.planSha256 ? { planSha256: job.planSha256 } : {}) }).catch(() => {});
  });
  return job;
@@ -281,8 +281,32 @@ const server = createServer(async (req, res) => {
   }
   if (req.method === "GET" && url.pathname === "/v1/jobs") {
    const workspaceId = url.searchParams.get("workspaceId") || "";
-   if (workspaceId && !idOk(workspaceId)) return send(res, 400, { error: "Invalid workspace id" }, origin);
-   const results = [...jobs.values()].filter(job => !workspaceId || job.workspaceId === workspaceId).sort((a,b) => b.startedAt.localeCompare(a.startedAt)).slice(0,100).map(({ output, ...job }) => ({ ...job, outputPreview: output.slice(-4000) }));
+   if (!idOk(workspaceId)) return send(res, 400, { error: "A registered workspaceId is required" }, origin);
+   if (!workspaces.has(workspaceId)) return send(res, 404, { error: "Workspace has not been registered" }, origin);
+   const events = await readEvents(workspaceId);
+   const byJob = new Map();
+   for (const event of [...events].reverse()) {
+    if (!event.metadata?.jobId || !String(event.type).startsWith("terraform.job_")) continue;
+    const prior = byJob.get(event.metadata.jobId) || { id: event.metadata.jobId, workspaceId, action: event.metadata.action || "unknown", mode: event.metadata.mode || "normal", status: "unknown", startedAt: event.occurredAt, exitCode: null, planSha256: undefined, outputPreview: "" };
+    if (event.type === "terraform.job_started") {
+     prior.startedAt = event.occurredAt; prior.status = "running";
+     prior.action = event.metadata.action || prior.action; prior.mode = event.metadata.mode || prior.mode;
+    } else {
+     prior.finishedAt = event.occurredAt;
+     prior.status = event.type === "terraform.job_cancelled" ? "cancelled" : event.type === "terraform.job_succeeded" ? "succeeded" : "failed";
+     prior.exitCode = typeof event.metadata.exitCode === "number" ? event.metadata.exitCode : null;
+     prior.planSha256 = typeof event.metadata.planSha256 === "string" ? event.metadata.planSha256 : undefined;
+    }
+    byJob.set(event.metadata.jobId, prior);
+   }
+   const live = [...jobs.values()].filter(job => job.workspaceId === workspaceId);
+   for (const job of live) {
+    const item = byJob.get(job.id) || { id: job.id, workspaceId, action: job.action, mode: job.mode, startedAt: job.startedAt, status: job.status, exitCode: job.exitCode, finishedAt: job.finishedAt, planSha256: job.planSha256, outputPreview: "" };
+    item.status = job.status; item.exitCode = job.exitCode; item.finishedAt = job.finishedAt; item.planSha256 = job.planSha256;
+    item.outputPreview = job.output.slice(-4000);
+    byJob.set(job.id, item);
+   }
+   const results = [...byJob.values()].sort((a,b) => b.startedAt.localeCompare(a.startedAt)).slice(0,100);
    return send(res, 200, { jobs: results }, origin);
   }
   const jobMatch = url.pathname.match(/^\/v1\/jobs\/([a-f0-9]{24})$/);

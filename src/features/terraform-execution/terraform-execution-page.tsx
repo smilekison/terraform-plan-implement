@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Check, Circle, CircleCheck, Copy, FileCode2, LoaderCircle, Save, ShieldCheck, Terminal, Wifi, WifiOff } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
-import { AGENT_URL, createAgentClient, type AgentFile, type AgentJob } from "./agent-client";
+import { AgentError, AGENT_URL, createAgentClient, type AgentFile, type AgentJob } from "./agent-client";
 import { defaultPlanPolicies, evaluateTerraformPlan, type PolicyResult } from "@core/governance/plan-policy";
 import { appendAuditEvent } from "@/lib/audit/audit-log";
 import { loadPlanPolicies } from "@/lib/governance/policy-store";
@@ -250,7 +250,23 @@ export function TerraformExecutionPage() {
    };
    await poll();
   } catch (reason) {
+   if (reason instanceof AgentError && reason.status === 409) {
+    try {
+     const current = await client.getJob(activeJobId);
+     setJob(current); setRecentJobs((await client.listJobs(workspaceId)).jobs);
+     if (current.status !== "running") {
+      setBusy(false); setActiveJobId(null);
+      if (current.status === "succeeded") setMessage("Job completed before cancellation reached the agent.");
+      else if (current.status === "failed") setError("Job failed before cancellation completed. Review the command output.");
+      else setMessage("Job is no longer running.");
+      return;
+     }
+    } catch {
+     // Fall through to the original cancellation error when status cannot be reconciled.
+    }
+   }
    setError(reason instanceof Error ? reason.message : "Could not cancel Terraform job");
+   setBusy(false); setActiveJobId(null);
   }
  }, [client, activeJobId, busy, workspaceId]);
 

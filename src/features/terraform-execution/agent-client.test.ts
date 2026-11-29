@@ -36,3 +36,9 @@ describe("Terraform job cancellation",()=>{
   vi.restoreAllMocks();
  });
 });
+
+it("retains an HTTP 409 status for cancellation race reconciliation", () => {
+ const error = new AgentError("Only a running job can be cancelled", 409);
+ expect(error.status).toBe(409);
+ expect(error.name).toBe("AgentError");
+});
