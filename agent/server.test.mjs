@@ -54,7 +54,12 @@ async function withAgent(run, delayMs = 0) {
 
 test("health is public; workspace APIs require bearer auth; only safe Terraform files can be written", async () => withAgent(async ({ base, root, headers }) => {
  assert.equal((await fetch(base + "/v1/workspaces")).status, 401);
- const health = await (await fetch(base + "/health")).json();
+ const healthResponse = await fetch(base + "/health", { headers: { origin: "http://localhost:3000" } });
+ assert.equal(healthResponse.status, 200);
+ assert.equal(healthResponse.headers.get("access-control-allow-origin"), "http://localhost:3000");
+ const deniedHealth = await fetch(base + "/health", { headers: { origin: "https://untrusted.example" } });
+ assert.equal(deniedHealth.status, 403);
+ const health = await healthResponse.json();
  assert.equal(health.version, 3);
  assert.equal(health.capabilities.applyReviewedPlan, true);
  assert.equal(health.capabilities.cancellation, true);
