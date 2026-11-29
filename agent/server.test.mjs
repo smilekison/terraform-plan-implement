@@ -157,3 +157,26 @@ test("reconnecting a registered workspace is idempotent and preserves its files"
  const loaded = await fetch(base + "/v1/workspaces/reconnect-safe/files/main.tf", { headers });
  assert.match((await loaded.json()).content, /required_version/);
 }));
+
+test("workspace job history is scoped and omits full command output", async () => withAgent(async ({ base, headers }) => {
+ const create = await fetch(base + "/v1/workspaces", { method: "POST", headers, body: JSON.stringify({ workspaceId: "job-history-a" }) });
+ assert.equal(create.status, 201);
+ const start = await fetch(base + "/v1/jobs", { method: "POST", headers, body: JSON.stringify({ workspaceId: "job-history-a", action: "init" }) });
+ assert.equal(start.status, 202);
+ const { jobId } = await start.json();
+ let job;
+ for (let i = 0; i < 50; i++) {
+  job = await (await fetch(base + "/v1/jobs/" + jobId, { headers })).json();
+  if (job.status !== "running") break;
+  await new Promise(resolve => setTimeout(resolve, 20));
+ }
+ const history = await fetch(base + "/v1/jobs?workspaceId=job-history-a", { headers });
+ assert.equal(history.status, 200);
+ const body = await history.json();
+ assert.equal(body.jobs.length, 1);
+ assert.equal(body.jobs[0].id, jobId);
+ assert.equal(Object.hasOwn(body.jobs[0], "output"), false);
+ assert.equal(typeof body.jobs[0].outputPreview, "string");
+ const other = await fetch(base + "/v1/jobs?workspaceId=job-history-b", { headers });
+ assert.equal((await other.json()).jobs.length, 0);
+}));

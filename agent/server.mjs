@@ -217,6 +217,12 @@ const server = createServer(async (req, res) => {
    if (!["init", "fmt", "validate", "plan", "show", "apply", "destroy-plan", "show-destroy", "apply-destroy"].includes(action)) return send(res, 400, { error: "Action not allowlisted" }, origin);
    if ([...jobs.values()].some(j => j.workspaceId === body.workspaceId && j.status === "running")) return send(res, 409, { error: "A job is already running for this workspace" }, origin);
  if (action === "cancel") return send(res, 400, { error: "Cancellation is not supported by this local agent version" }, origin);
+   if (action === "cancel") {
+    const jobId = body.jobId;
+    const target = typeof jobId === "string" ? jobs.get(jobId) : null;
+    if (!target || target.workspaceId !== body.workspaceId) return send(res, 404, { error: "Running job not found in this workspace" }, origin);
+    return send(res, 409, { error: "Job cancellation is not supported by this agent runtime" }, origin);
+   }
    if (!["init", "fmt"].includes(action) && !((await stat(join(cwd, "main.tf")).catch(() => null))?.isFile())) return send(res, 409, { error: "main.tf is required in this workspace" }, origin);
    const state = workspaceState.get(body.workspaceId);
    if (!["init", "fmt"].includes(action) && !state.init) return send(res, 409, { error: "Run init successfully for the current configuration first" }, origin);
@@ -233,6 +239,12 @@ const server = createServer(async (req, res) => {
    }
    const job = startJob(body.workspaceId, action);
    return send(res, 202, { jobId: job.id, status: job.status, action }, origin);
+  }
+  if (req.method === "GET" && url.pathname === "/v1/jobs") {
+   const workspaceId = url.searchParams.get("workspaceId") || "";
+   if (workspaceId && !idOk(workspaceId)) return send(res, 400, { error: "Invalid workspace id" }, origin);
+   const results = [...jobs.values()].filter(job => !workspaceId || job.workspaceId === workspaceId).sort((a,b) => b.startedAt.localeCompare(a.startedAt)).slice(0,100).map(({ output, ...job }) => ({ ...job, outputPreview: output.slice(-4000) }));
+   return send(res, 200, { jobs: results }, origin);
   }
   const jobMatch = url.pathname.match(/^\/v1\/jobs\/([a-f0-9]{24})$/);
   if (req.method === "GET" && jobMatch) {

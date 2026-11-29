@@ -26,6 +26,7 @@ export function createAgentClient(token: string) {
   listFiles: (workspaceId: string) => request<{ files: AgentFile[] }>(`/v1/workspaces/${encodeURIComponent(workspaceId)}/files`),
   startJob: (workspaceId: string, action: string, planSha256?: string, approved?: boolean, destroyApproved?: boolean) => request<{ jobId: string; status: string; action: string }>("/v1/jobs", { method: "POST", body: JSON.stringify({ workspaceId, action, ...(planSha256 ? { planSha256 } : {}), ...(approved ? { approved: true } : {}), ...(destroyApproved ? { destroyApproved: true } : {}) }) }),
   getJob: (jobId: string) => request<AgentJob>(`/v1/jobs/${encodeURIComponent(jobId)}`),
+  listJobs: (workspaceId: string) => request<{ jobs: Array<Omit<AgentJob, "output"> & { outputPreview: string }> }>(`/v1/jobs?workspaceId=${encodeURIComponent(workspaceId)}`),
   listAuditEvents: (workspaceId?: string) => request<{ events: AgentAuditEvent[] }>(`/v1/audit${workspaceId ? `?workspaceId=${encodeURIComponent(workspaceId)}` : ""}`)
  };
 }

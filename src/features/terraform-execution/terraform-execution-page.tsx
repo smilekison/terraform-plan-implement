@@ -60,6 +60,7 @@ export function TerraformExecutionPage() {
  const [source, setSource] = useState(STARTER);
  const [files, setFiles] = useState<AgentFile[]>([]);
  const [job, setJob] = useState<AgentJob | null>(null);
+ const [recentJobs, setRecentJobs] = useState<Array<Omit<AgentJob, "output"> & {outputPreview:string}>>([]);
  const [plan, setPlan] = useState<Record<string, unknown> | null>(null);
  const [planSha, setPlanSha] = useState("");
  const [planMode, setPlanMode] = useState<"normal" | "destroy">("normal");
@@ -88,7 +89,8 @@ export function TerraformExecutionPage() {
    if (existingMain) setSource(existingMain.content);
    else await api.saveFile(selectedWorkspace, "main.tf", source);
    const list = await api.listFiles(selectedWorkspace);
-   setAgentCapabilities(health.capabilities ?? null); setWorkspaceId(selectedWorkspace); setToken(candidate.trim()); setTokenInput(candidate.trim()); setFiles(list.files); appendAuditEvent({type:"workspace.created",actor:"local-user",workspaceId:selectedWorkspace,summary:"Connected local Terraform workspace"});
+   const jobHistory = await api.listJobs(selectedWorkspace);
+   setAgentCapabilities(health.capabilities ?? null); setWorkspaceId(selectedWorkspace); setToken(candidate.trim()); setTokenInput(candidate.trim()); setFiles(list.files); setRecentJobs(jobHistory.jobs); appendAuditEvent({type:"workspace.created",actor:"local-user",workspaceId:selectedWorkspace,summary:"Connected local Terraform workspace"});
    if (!existingMain) appendAuditEvent({type:"configuration.saved",actor:"local-user",workspaceId:selectedWorkspace,summary:"Saved initial main.tf configuration"});
    setCompleted([]); setPlan(null); setPlanSha(""); setPlanMode("normal"); setPolicyResult(null); setJob(null); setApproval(false); setDestroyApproval(false); setDestroyConfirmOpen(false);
    setConnected(true); setMessage("Connected to the local Terraform agent. Workspace is ready.");
@@ -117,10 +119,10 @@ export function TerraformExecutionPage() {
    const started = await client.startJob(workspaceId, action, sha, approved, destroyApproved);
    const poll = async () => {
     try {
-     const current = await client.getJob(started.jobId); setJob(current);
+     const current = await client.getJob(started.jobId); setJob(current); setRecentJobs((await client.listJobs(workspaceId)).jobs);
      if (current.status === "running") { pollRef.current = setTimeout(poll, 1000); return; }
      setBusy(false);
-     if (current.status === "failed") { setError(`${action} failed (exit ${current.exitCode ?? "unknown"}). Review the command output below.`); setCompleted(previous => previous.filter(step => step !== action)); return; }
+     if (current.status === "failed") { setError(`${action} failed (exit ${current.exitCode ?? "unknown"}). Review the command output below and rerun after correcting the issue.`); setCompleted(previous => previous.filter(step => step !== action)); return; }
      setCompleted(previous => {
       const order: ActionId[] = ["fmt","init","validate","plan","show","apply","destroy-plan","show-destroy","apply-destroy"];
       return Array.from(new Set([...previous.filter(step => order.indexOf(step) < order.indexOf(action)), action]));
@@ -200,6 +202,8 @@ export function TerraformExecutionPage() {
     </section>
     <section className="card">
      <div className="section-row"><div><div className="card-title">Command output</div><div className="card-sub">Job output · refreshed once per second while running</div></div><Terminal size={16} color="#80e0c1"/></div>
+     <div className="card-sub" style={{marginTop:9}}>Recent jobs in this workspace</div>
+     {recentJobs.length ? <div className="mini-list">{recentJobs.slice(0,8).map(item=><div className="mini-row" key={item.id}><div style={{minWidth:0}}><div className="mini-main">{item.action} · <span className="mini-meta">{new Date(item.startedAt).toLocaleString()}</span></div><div className="mini-meta">Exit {item.exitCode ?? "running"} · {item.id.slice(0,12)}</div></div><span className={item.status==="failed"?"status warn":item.status==="succeeded"?"status":"tag"}>{item.status}</span></div>)}</div> : <div className="empty" style={{marginTop:8}}>No previous jobs in this workspace.</div>}
      <pre aria-live="polite" style={{ background:"#080d14",border:"1px solid #253446",borderRadius:9,padding:13,minHeight:170,maxHeight:350,overflow:"auto",whiteSpace:"pre-wrap",wordBreak:"break-word",fontSize:10,lineHeight:1.6,color:"#b8c8da" }}>{job?.output || "No Terraform command has been run yet."}</pre>
      {job && <div className="card-sub" style={{ marginTop: 8 }}>Job {job.id} · {job.status} · exit {job.exitCode ?? "running"}</div>}
     </section>
