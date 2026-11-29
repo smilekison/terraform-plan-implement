@@ -132,8 +132,8 @@ export function TerraformStatePage() {
                 <div className="mini-main" style={{ wordBreak: "break-all" }}>{manifest.inspection?.lineage ?? "Not recorded"}</div>
               </div>
               <div className="card">
-                <div className="card-sub">Manifest format</div>
-                <div className="mini-main">v{manifest.schemaVersion}</div>
+                <div className="card-sub">State schema version</div>
+                <div className="mini-main">v{manifest.inspection?.stateSchemaVersion ?? "—"}</div>
               </div>
             </div>
             <div style={{ marginTop: 14 }}>
@@ -148,6 +148,7 @@ export function TerraformStatePage() {
                       <div style={{ minWidth: 0 }}>
                         <div className="mini-main">{resource.address}</div>
                         <div className="mini-meta">{resource.provider} · {resource.mode}</div>
+                        {resource.instanceAddresses.length > 0 && <div className="mini-meta" style={{wordBreak:"break-all"}}>{resource.instanceAddresses.join(" · ")}</div>}
                       </div>
                       <span className="tag"><Layers3 size={11} style={{ verticalAlign: "middle" }} /> {resource.instances} instances</span>
                     </div>
