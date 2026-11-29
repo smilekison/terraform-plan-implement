@@ -6,13 +6,13 @@ import { mkdtemp, rm, readFile, writeFile, chmod } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-async function withAgent(run) {
+async function withAgent(run, delayMs = 0) {
  const root = await mkdtemp(join(tmpdir(), "infrasim-agent-"));
  const port = 44000 + Math.floor(Math.random() * 1000);
  const mockTerraform = join(root, "mock-terraform");
- await writeFile(mockTerraform, '#!/usr/bin/env node\nimport fs from "node:fs";\nconst args=process.argv.slice(2);\nif(args[0]==="plan"){const out=args.find(arg=>arg.startsWith("-out="));if(out){fs.mkdirSync(".infrasim",{recursive:true});fs.writeFileSync(out.slice(5),"mock-binary-plan");}process.exit(2);}\nif(args[0]==="show"){process.stdout.write(JSON.stringify({format_version:"1.2",resource_changes:[]}));process.exit(0);}\nprocess.exit(0);\n', { mode: 0o700 });
+ await writeFile(mockTerraform, '#!/usr/bin/env node\nimport fs from "node:fs";\nconst args=process.argv.slice(2);\nif(args[0]==="init" && Number(process.env.MOCK_TERRAFORM_DELAY_MS)>0) await new Promise(r=>setTimeout(r,Number(process.env.MOCK_TERRAFORM_DELAY_MS)));\nif(args[0]==="plan"){const out=args.find(arg=>arg.startsWith("-out="));if(out){fs.mkdirSync(".infrasim",{recursive:true});fs.writeFileSync(out.slice(5),"mock-binary-plan");}process.exit(2);}\nif(args[0]==="show"){process.stdout.write(JSON.stringify({format_version:"1.2",resource_changes:[]}));process.exit(0);}\nprocess.exit(0);\n', { mode: 0o700 });
  await chmod(mockTerraform, 0o700);
- const child = spawn(process.execPath, ["agent/server.mjs"], { env: { ...process.env, TERRAFORM_BINARY: mockTerraform, INFRASIM_AGENT_PORT: String(port), INFRASIM_AGENT_TOKEN: "test-token", INFRASIM_AGENT_WORKSPACE_ROOT: root }, stdio: ["ignore", "pipe", "pipe"] });
+ const child = spawn(process.execPath, ["agent/server.mjs"], { env: { ...process.env, TERRAFORM_BINARY: mockTerraform, INFRASIM_AGENT_PORT: String(port), INFRASIM_AGENT_TOKEN: "test-token", INFRASIM_AGENT_WORKSPACE_ROOT: root, MOCK_TERRAFORM_DELAY_MS: String(delayMs) }, stdio: ["ignore", "pipe", "pipe"] });
  const exited = once(child, "exit");
  let stderr = "";
  child.stderr.on("data", chunk => { stderr = (stderr + chunk.toString()).slice(-4000); });
@@ -100,3 +100,23 @@ test("destroy plan can be generated, inspected and applied only with its own app
  const applied = await complete("apply-destroy", { planSha256: plan.planSha256, approved: true, destroyApproved: true });
  assert.equal(applied.status, "succeeded");
 }));
+
+
+test("workspace files are locked while a Terraform job is running", async () => withAgent(async ({ base, headers }) => {
+ await fetch(base + "/v1/workspaces", { method: "POST", headers, body: JSON.stringify({ workspaceId: "locked-workspace" }) });
+ const started = await fetch(base + "/v1/jobs", { method: "POST", headers, body: JSON.stringify({ workspaceId: "locked-workspace", action: "init" }) });
+ assert.equal(started.status, 202);
+ const blocked = await fetch(base + "/v1/workspaces/locked-workspace/files", { method: "POST", headers, body: JSON.stringify({ name: "main.tf", content: 'terraform { required_version = ">= 1.5.0" }' }) });
+ assert.equal(blocked.status, 409);
+ assert.match((await blocked.json()).error, /cannot be changed while a Terraform job is running/i);
+ const { jobId } = await started.json();
+ for (let attempt = 0; attempt < 80; attempt++) {
+  const response = await fetch(base + "/v1/jobs/" + jobId, { headers });
+  const job = await response.json();
+  if (job.status !== "running") { assert.equal(job.status, "succeeded"); break; }
+  if (attempt === 79) throw new Error("Delayed init did not finish");
+  await new Promise(resolve => setTimeout(resolve, 25));
+ }
+ const saved = await fetch(base + "/v1/workspaces/locked-workspace/files", { method: "POST", headers, body: JSON.stringify({ name: "main.tf", content: 'terraform { required_version = ">= 1.5.0" }' }) });
+ assert.equal(saved.status, 200);
+}, 500));

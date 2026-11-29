@@ -194,6 +194,7 @@ const server = createServer(async (req, res) => {
    if (!fileOk(body.name) || typeof body.content !== "string") return send(res, 400, { error: "Only named UTF-8 .tf files are accepted" }, origin);
    if (Buffer.byteLength(body.content, "utf8") > 1024 * 1024) return send(res, 413, { error: "Terraform file exceeds 1 MB" }, origin);
    if (body.content.includes("\u0000")) return send(res, 400, { error: "Binary content is not allowed" }, origin);
+   if ([...jobs.values()].some(job => job.workspaceId === fileMatch[1] && job.status === "running")) return send(res, 409, { error: "Workspace files cannot be changed while a Terraform job is running" }, origin);
    const cwd = await getWorkspace(fileMatch[1]);
    const target = join(cwd, body.name);
    const prior = await lstat(target).catch(() => null);
