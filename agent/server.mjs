@@ -223,7 +223,7 @@ function startJob(workspaceId, action) {
   await recordEvent(finalType, workspaceId, `Terraform ${action} ${terminalStatus}`, { jobId: id, action, mode: job.mode, exitCode: job.exitCode ?? -1, ...(signal ? { signal } : {}), ...(job.cancelRequested ? { cancelled: true } : {}), ...(job.planSha256 ? { planSha256: job.planSha256 } : {}) }).catch(() => {});
   // Publish the terminal status only after plan verification and audit persistence.
   job.status = terminalStatus;
- };
+ });
  return job;
 }
 
