@@ -10,7 +10,7 @@ import { loadPlanPolicies } from "@/lib/governance/policy-store";
 import { buildSupportDiagnostics } from "./support-diagnostics";
 import { ExecutionTargetScope, type ExecutionTargetMode } from "./components/execution-target-scope";
 import {useActiveProjectId,useTopologyModel} from "@/features/topology/model";
-import {loadGeneratedTerraformBundle,type StoredTerraformBundle} from "@/features/terraform-generation/bundle-store";
+import {loadGeneratedTerraformBundle,type StoredTerraformBundle} from "@/features/terraform-generation/bundle-store";\nimport {topologyFingerprint} from "@/features/terraform-generation/topology-fingerprint";
 import {
   DEFAULT_WORKSPACE_ID,
   STARTER_CONFIGURATION,
@@ -202,7 +202,7 @@ export function TerraformExecutionPage() {
 
  const importGeneratedBundle = useCallback(async () => {
   if(!client||!generatedBundle)return;
-  if(!topologyHydrated||generatedBundle.topologyUpdatedAt!==currentTopology.updatedAt){setError("The saved Terraform bundle is stale. Regenerate it from the current topology before importing.");return;}
+  if(!topologyHydrated||generatedBundle.topologyFingerprint!==topologyFingerprint(currentTopology)){setError("The saved Terraform bundle is stale. Regenerate it from the current topology before importing.");return;}
   const generatedFiles=generatedBundle.bundle.files.filter(file=>file.name.endsWith(".tf"));
   if(!generatedFiles.length){setError("The saved generated bundle contains no Terraform files.");return;}
   setBusy(true);setError("");setMessage("");
@@ -449,7 +449,7 @@ export function TerraformExecutionPage() {
     onSave={() => connected ? void save() : void connect(tokenInput)}
     onNewFileNameChange={setNewFileName}
     onAddFile={() => void addFile()}
-   generatedBundleAvailable={!!generatedBundle&&topologyHydrated&&generatedBundle.topologyUpdatedAt===currentTopology.updatedAt}
+   generatedBundleAvailable={!!generatedBundle&&topologyHydrated&&generatedBundle.topologyFingerprint===topologyFingerprint(currentTopology)}
    generatedBundleStale={!!generatedBundle&&topologyHydrated&&generatedBundle.topologyUpdatedAt!==currentTopology.updatedAt}
    onImportGeneratedBundle={() => void importGeneratedBundle()}
    />

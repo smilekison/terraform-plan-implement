@@ -7,7 +7,7 @@ import {useActiveProjectId,useTopologyModel} from "@/features/topology/model";
 import {useWorkspaceSelection} from "@/lib/workspace/workspace-selection-store";
 import {validateTopology} from "@core/topology/validate";
 import {generateAwsTerraform,type GeneratedTerraformBundle} from "@core/terraform/generate-topology";
-import {saveGeneratedTerraformBundle,type StoredTerraformBundle} from "./bundle-store";
+import {saveGeneratedTerraformBundle,type StoredTerraformBundle} from "./bundle-store";\nimport {topologyFingerprint} from "./topology-fingerprint";
 
 export function TerraformGenerationPage(){
  const projectId=useActiveProjectId();
@@ -19,9 +19,9 @@ export function TerraformGenerationPage(){
  const [stored,setStored]=useState<StoredTerraformBundle|null>(null);
  const [activeFile,setActiveFile]=useState("main.tf");
  const [notice,setNotice]=useState("");
- useEffect(()=>{try{const raw=window.localStorage.getItem("infrasim-generated-terraform:"+projectId);if(raw){const parsed=JSON.parse(raw) as StoredTerraformBundle;if(parsed.projectId===projectId&&typeof parsed.topologyUpdatedAt==="string"&&parsed.bundle?.provider==="aws"&&Array.isArray(parsed.bundle.files))setStored(parsed);else setStored(null);}else setStored(null);}catch{setStored(null);}},[projectId]);
- const generate=()=>{try{const bundle:GeneratedTerraformBundle=generateAwsTerraform(topology);const value={projectId,topologyName:topology.name,generatedAt:new Date().toISOString(),topologyUpdatedAt:topology.updatedAt,bundle};saveGeneratedTerraformBundle(window.localStorage,value);setStored(value);setActiveFile("main.tf");setNotice("Generated Terraform bundle saved to this browser for the active project. Review assumptions before importing it into the local agent.");}catch(error){setNotice(error instanceof Error?error.message:"Could not generate Terraform.");}};
- const isCurrent=!!stored&&stored.topologyUpdatedAt===topology.updatedAt;
+ useEffect(()=>{try{const raw=window.localStorage.getItem("infrasim-generated-terraform:"+projectId);if(raw){const parsed=JSON.parse(raw) as StoredTerraformBundle;if(parsed.projectId===projectId&&typeof parsed.topologyFingerprint==="string"&&parsed.bundle?.provider==="aws"&&Array.isArray(parsed.bundle.files))setStored(parsed);else setStored(null);}else setStored(null);}catch{setStored(null);}},[projectId]);
+ const generate=()=>{try{const bundle:GeneratedTerraformBundle=generateAwsTerraform(topology);const value={projectId,topologyName:topology.name,generatedAt:new Date().toISOString(),topologyFingerprint:topologyFingerprint(topology),bundle};saveGeneratedTerraformBundle(window.localStorage,value);setStored(value);setActiveFile("main.tf");setNotice("Generated Terraform bundle saved to this browser for the active project. Review assumptions before importing it into the local agent.");}catch(error){setNotice(error instanceof Error?error.message:"Could not generate Terraform.");}};
+ const isCurrent=!!stored&&stored.topologyFingerprint===topologyFingerprint(topology);
  const selected=stored?.bundle.files.find(file=>file.name===activeFile)??stored?.bundle.files[0];
  const download=(name:string,content:string)=>{const blob=new Blob([content],{type:"text/plain;charset=utf-8"});const url=URL.createObjectURL(blob);const anchor=document.createElement("a");anchor.href=url;anchor.download=name;anchor.click();URL.revokeObjectURL(url);};
  const copy=()=>{if(selected)void navigator.clipboard?.writeText(selected.content).then(()=>setNotice(selected.name+" copied to clipboard."));};
