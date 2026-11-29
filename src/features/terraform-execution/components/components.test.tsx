@@ -73,6 +73,7 @@ describe("Terraform execution components", () => {
       canShowDestroy: false,
       canApply: false,
       canApplyDestroy: false,
+      targetLabel: "Local terraform_data sandbox",
       onRunAction: vi.fn(),
       onRequestApply: vi.fn(),
       onRequestDestroy: vi.fn(),
